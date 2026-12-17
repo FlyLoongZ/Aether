@@ -311,7 +311,7 @@ version = "0.1.0"
 dependencies = [
  "aether-contracts",
  "aether-crypto",
- "aether-provider-pool-policy",
+ "aether-provider-policy",
  "aether-system-config",
  "http",
  "percent-encoding",
@@ -521,8 +521,8 @@ dependencies = [
  "aether-http",
  "aether-model-fetch",
  "aether-oauth",
- "aether-provider-pool",
- "aether-provider-pool-policy",
+ "aether-provider-policy",
+ "aether-provider-runtime",
  "aether-provider-transport",
  "aether-runtime-state",
  "aether-scheduler-core",
@@ -618,7 +618,7 @@ dependencies = [
  "aether-billing",
  "aether-contracts",
  "aether-data-contracts",
- "aether-provider-pool-policy",
+ "aether-provider-policy",
  "aether-provider-transport",
  "aether-system-config",
  "axum",
@@ -686,7 +686,7 @@ dependencies = [
  "aether-notification",
  "aether-oauth",
  "aether-privacy",
- "aether-provider-pool",
+ "aether-provider-runtime",
  "aether-provider-transport",
  "aether-public-auth",
  "aether-public-billing",
@@ -905,7 +905,7 @@ dependencies = [
  "aether-gateway-frontdoor",
  "aether-gateway-upstream-transport",
  "aether-http",
- "aether-provider-pool",
+ "aether-provider-runtime",
  "aether-provider-transport",
  "aether-runtime",
  "aether-scheduler-core",
@@ -1233,12 +1233,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "aether-provider-pool"
+name = "aether-provider-policy"
 version = "0.1.0"
 dependencies = [
  "aether-contracts",
  "aether-data-contracts",
- "aether-provider-pool-policy",
+ "chrono",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
+name = "aether-provider-runtime"
+version = "0.1.0"
+dependencies = [
+ "aether-contracts",
+ "aether-data-contracts",
+ "aether-provider-policy",
  "aether-provider-transport",
  "aether-runtime-state",
  "chrono",
@@ -1249,18 +1261,6 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
-]
-
-[[package]]
-name = "aether-provider-pool-policy"
-version = "0.1.0"
-dependencies = [
- "aether-contracts",
- "aether-data-contracts",
- "chrono",
- "serde",
- "serde_json",
- "url",
 ]
 
 [[package]]
@@ -1537,7 +1537,7 @@ dependencies = [
  "aether-cache",
  "aether-contracts",
  "aether-data-contracts",
- "aether-provider-pool-policy",
+ "aether-provider-policy",
  "aether-routing-core",
  "aether-wallet",
  "async-trait",

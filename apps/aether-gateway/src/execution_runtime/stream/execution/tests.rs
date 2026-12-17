@@ -1376,7 +1376,7 @@ fn direct_anthropic_test_finalizer(request_id: &str) -> DirectPassthroughFinaliz
         pending_recorded: false,
         stream_started_recorded: false,
         terminal_failure: None,
-        _provider_pool_in_flight_guard: None,
+        _provider_in_flight_guard: None,
         _upstream_target_permit: None,
         plan,
     })
@@ -2561,7 +2561,7 @@ async fn inline_first_chunk_does_not_wait_for_candidate_streaming_persistence() 
         pending_recorded: false,
         stream_started_recorded: false,
         terminal_failure: None,
-        _provider_pool_in_flight_guard: None,
+        _provider_in_flight_guard: None,
         _upstream_target_permit: None,
         plan,
     });

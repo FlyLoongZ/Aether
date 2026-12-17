@@ -3,57 +3,57 @@ use std::sync::Arc;
 
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
 
-use crate::capability::ProviderPoolCapability;
-use crate::provider::ProviderPoolAdapter;
+use crate::capability::ProviderQuotaCapability;
+use crate::provider::ProviderQuotaAdapter;
 use crate::providers::{
-    AntigravityProviderPoolAdapter, CodexProviderPoolAdapter, DefaultProviderPoolAdapter,
-    KiroProviderPoolAdapter, XaiProviderPoolAdapter, VERTEX_AI_PROVIDER_POOL_ADAPTER,
+    AntigravityProviderQuotaAdapter, CodexProviderQuotaAdapter, DefaultProviderQuotaAdapter,
+    KiroProviderQuotaAdapter, XaiProviderQuotaAdapter, VERTEX_AI_PROVIDER_ADAPTER,
 };
 
 #[derive(Clone)]
-pub struct ProviderPoolService {
-    adapters: BTreeMap<String, Arc<dyn ProviderPoolAdapter>>,
-    default_adapter: Arc<dyn ProviderPoolAdapter>,
+pub struct ProviderQuotaService {
+    adapters: BTreeMap<String, Arc<dyn ProviderQuotaAdapter>>,
+    default_adapter: Arc<dyn ProviderQuotaAdapter>,
 }
 
-impl std::fmt::Debug for ProviderPoolService {
+impl std::fmt::Debug for ProviderQuotaService {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ProviderPoolService")
+        f.debug_struct("ProviderQuotaService")
             .field("provider_types", &self.adapters.keys().collect::<Vec<_>>())
             .finish()
     }
 }
 
-impl Default for ProviderPoolService {
+impl Default for ProviderQuotaService {
     fn default() -> Self {
         Self {
             adapters: BTreeMap::new(),
-            default_adapter: Arc::new(DefaultProviderPoolAdapter),
+            default_adapter: Arc::new(DefaultProviderQuotaAdapter),
         }
     }
 }
 
-impl ProviderPoolService {
+impl ProviderQuotaService {
     pub fn new() -> Self {
         Self::default()
     }
 
     pub fn with_builtin_adapters() -> Self {
         Self::new()
-            .with_adapter(Arc::new(AntigravityProviderPoolAdapter))
-            .with_adapter(Arc::new(CodexProviderPoolAdapter))
-            .with_adapter(Arc::new(KiroProviderPoolAdapter))
-            .with_adapter(Arc::new(XaiProviderPoolAdapter))
-            .with_adapter(Arc::new(VERTEX_AI_PROVIDER_POOL_ADAPTER))
+            .with_adapter(Arc::new(AntigravityProviderQuotaAdapter))
+            .with_adapter(Arc::new(CodexProviderQuotaAdapter))
+            .with_adapter(Arc::new(KiroProviderQuotaAdapter))
+            .with_adapter(Arc::new(XaiProviderQuotaAdapter))
+            .with_adapter(Arc::new(VERTEX_AI_PROVIDER_ADAPTER))
     }
 
-    pub fn with_adapter(mut self, adapter: Arc<dyn ProviderPoolAdapter>) -> Self {
+    pub fn with_adapter(mut self, adapter: Arc<dyn ProviderQuotaAdapter>) -> Self {
         self.adapters
             .insert(adapter.provider_type().trim().to_ascii_lowercase(), adapter);
         self
     }
 
-    pub fn adapter(&self, provider_type: &str) -> Arc<dyn ProviderPoolAdapter> {
+    pub fn adapter(&self, provider_type: &str) -> Arc<dyn ProviderQuotaAdapter> {
         self.adapters
             .get(provider_type.trim().to_ascii_lowercase().as_str())
             .cloned()
@@ -64,7 +64,10 @@ impl ProviderPoolService {
         self.adapters.keys().map(String::as_str)
     }
 
-    pub fn provider_types_for_capability(&self, capability: ProviderPoolCapability) -> Vec<String> {
+    pub fn provider_types_for_capability(
+        &self,
+        capability: ProviderQuotaCapability,
+    ) -> Vec<String> {
         self.adapters
             .iter()
             .filter(|(_, adapter)| adapter.capabilities().supports(capability))

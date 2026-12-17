@@ -179,23 +179,12 @@ fn notification_service_default_items() -> serde_json::Value {
     json!([
         {
             "key": "provider_quota_alert",
-            "name": "号池额度不足",
+            "name": "额度不足",
             "enabled": true,
             "channel": "global",
             "title_template": "",
             "markdown_template": "",
             "text_template": "",
-            "user_email_enabled": false,
-            "system": true
-        },
-        {
-            "key": "provider_pool_abnormal",
-            "name": "号池异常",
-            "enabled": true,
-            "channel": "global",
-            "title_template": "号池异常：{provider_name}",
-            "markdown_template": "号池 `{provider_name}` 出现异常，请检查服务状态。",
-            "text_template": "号池 {provider_name} 出现异常，请检查服务状态。",
             "user_email_enabled": false,
             "system": true
         },

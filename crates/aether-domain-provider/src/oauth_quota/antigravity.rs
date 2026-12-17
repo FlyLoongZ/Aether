@@ -14,8 +14,8 @@ use aether_domain_values::provider::quota::{
     parse_antigravity_quota_summary_response, parse_antigravity_usage_response,
 };
 use aether_domain_values::provider::redaction::admin_provider_metadata_bucket_safe_json;
-use aether_provider_pool::{
-    build_antigravity_pool_quota_request, build_antigravity_pool_quota_summary_request,
+use aether_provider_runtime::{
+    build_antigravity_quota_request, build_antigravity_quota_summary_request,
 };
 use aether_provider_transport::GatewayProviderTransportSnapshot as AdminGatewayProviderTransportSnapshot;
 use serde_json::json;
@@ -39,7 +39,7 @@ async fn execute_antigravity_quota_plan<H: ProviderHost + ?Sized>(
         aether_provider_transport::resolve_transport_execution_timeouts(transport),
         proxy.as_ref(),
     ));
-    let spec = build_antigravity_pool_quota_request(
+    let spec = build_antigravity_quota_request(
         &transport.key.id,
         &transport.endpoint.base_url,
         authorization,
@@ -76,7 +76,7 @@ async fn fetch_antigravity_quota_summary_best_effort<H: ProviderHost + ?Sized>(
             aether_provider_transport::resolve_transport_execution_timeouts(transport),
             proxy.as_ref(),
         ));
-        let spec = build_antigravity_pool_quota_summary_request(
+        let spec = build_antigravity_quota_summary_request(
             &transport.key.id,
             &transport.endpoint.base_url,
             authorization.clone(),

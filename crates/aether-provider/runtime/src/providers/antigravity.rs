@@ -3,28 +3,28 @@ use std::collections::BTreeMap;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
 use serde_json::json;
 
-use crate::capability::ProviderPoolCapabilities;
+use crate::capability::ProviderQuotaCapabilities;
 use crate::provider::{
-    provider_pool_endpoint_format_matches, provider_pool_matching_endpoint, ProviderPoolAdapter,
+    provider_endpoint_format_matches, provider_matching_endpoint, ProviderQuotaAdapter,
 };
-use crate::quota_refresh::ProviderPoolQuotaRequestSpec;
+use crate::quota_refresh::ProviderQuotaRequestSpec;
 
 pub const ANTIGRAVITY_FETCH_AVAILABLE_MODELS_PATH: &str = "/v1internal:fetchAvailableModels";
 pub const ANTIGRAVITY_RETRIEVE_USER_QUOTA_SUMMARY_PATH: &str =
     "/v1internal:retrieveUserQuotaSummary";
 
 #[derive(Debug, Clone, Default)]
-pub struct AntigravityProviderPoolAdapter;
+pub struct AntigravityProviderQuotaAdapter;
 
-impl ProviderPoolAdapter for AntigravityProviderPoolAdapter {
+impl ProviderQuotaAdapter for AntigravityProviderQuotaAdapter {
     fn provider_type(&self) -> &'static str {
         "antigravity"
     }
 
-    fn capabilities(&self) -> ProviderPoolCapabilities {
-        ProviderPoolCapabilities {
+    fn capabilities(&self) -> ProviderQuotaCapabilities {
+        ProviderQuotaCapabilities {
             quota_refresh: true,
-            ..ProviderPoolCapabilities::default()
+            ..ProviderQuotaCapabilities::default()
         }
     }
 
@@ -33,8 +33,8 @@ impl ProviderPoolAdapter for AntigravityProviderPoolAdapter {
         endpoints: &[StoredProviderCatalogEndpoint],
         include_inactive: bool,
     ) -> Option<StoredProviderCatalogEndpoint> {
-        provider_pool_matching_endpoint(endpoints, include_inactive, |endpoint| {
-            provider_pool_endpoint_format_matches(endpoint, "gemini:generate_content")
+        provider_matching_endpoint(endpoints, include_inactive, |endpoint| {
+            provider_endpoint_format_matches(endpoint, "gemini:generate_content")
         })
     }
 
@@ -43,13 +43,13 @@ impl ProviderPoolAdapter for AntigravityProviderPoolAdapter {
     }
 }
 
-pub fn build_antigravity_pool_quota_request(
+pub fn build_antigravity_quota_request(
     key_id: &str,
     endpoint_base_url: &str,
     authorization: (String, String),
     project_id: &str,
     mut identity_headers: BTreeMap<String, String>,
-) -> ProviderPoolQuotaRequestSpec {
+) -> ProviderQuotaRequestSpec {
     let mut headers = std::mem::take(&mut identity_headers);
     headers.insert("authorization".to_string(), authorization.1);
     headers.insert("content-type".to_string(), "application/json".to_string());
@@ -58,7 +58,7 @@ pub fn build_antigravity_pool_quota_request(
         .entry("user-agent".to_string())
         .or_insert_with(|| "antigravity".to_string());
 
-    ProviderPoolQuotaRequestSpec {
+    ProviderQuotaRequestSpec {
         request_id: format!("antigravity-quota:{key_id}"),
         provider_name: "antigravity".to_string(),
         quota_kind: "antigravity".to_string(),
@@ -77,13 +77,13 @@ pub fn build_antigravity_pool_quota_request(
     }
 }
 
-pub fn build_antigravity_pool_quota_summary_request(
+pub fn build_antigravity_quota_summary_request(
     key_id: &str,
     endpoint_base_url: &str,
     authorization: (String, String),
     project_id: Option<&str>,
     mut identity_headers: BTreeMap<String, String>,
-) -> ProviderPoolQuotaRequestSpec {
+) -> ProviderQuotaRequestSpec {
     let mut headers = std::mem::take(&mut identity_headers);
     headers.insert("authorization".to_string(), authorization.1);
     headers.insert("content-type".to_string(), "application/json".to_string());
@@ -97,7 +97,7 @@ pub fn build_antigravity_pool_quota_summary_request(
         .filter(|project_id| !project_id.is_empty())
         .map_or_else(|| json!({}), |project_id| json!({ "project": project_id }));
 
-    ProviderPoolQuotaRequestSpec {
+    ProviderQuotaRequestSpec {
         request_id: format!("antigravity-quota-summary:{key_id}"),
         provider_name: "antigravity".to_string(),
         quota_kind: "antigravity".to_string(),
@@ -123,19 +123,19 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        build_antigravity_pool_quota_summary_request, ANTIGRAVITY_RETRIEVE_USER_QUOTA_SUMMARY_PATH,
+        build_antigravity_quota_summary_request, ANTIGRAVITY_RETRIEVE_USER_QUOTA_SUMMARY_PATH,
     };
 
     #[test]
     fn grouped_quota_request_can_retry_without_project_on_the_same_endpoint() {
-        let with_project = build_antigravity_pool_quota_summary_request(
+        let with_project = build_antigravity_quota_summary_request(
             "key-1",
             "https://daily-cloudcode-pa.googleapis.com/",
             ("authorization".to_string(), "Bearer token".to_string()),
             Some("project-1"),
             BTreeMap::new(),
         );
-        let without_project = build_antigravity_pool_quota_summary_request(
+        let without_project = build_antigravity_quota_summary_request(
             "key-1",
             "https://daily-cloudcode-pa.googleapis.com/",
             ("authorization".to_string(), "Bearer token".to_string()),

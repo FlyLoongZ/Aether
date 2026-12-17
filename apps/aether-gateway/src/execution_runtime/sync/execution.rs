@@ -59,9 +59,7 @@ use crate::orchestration::{
     LocalExecutionEffect, LocalExecutionEffectContext, LocalHealthFailureEffect,
     LocalHealthSuccessEffect, LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect,
 };
-use crate::provider_pool_demand::{
-    acquire_provider_pool_execution_guard, ProviderPoolInFlightAdmission,
-};
+use crate::provider_admission::{acquire_provider_execution_guard, ProviderInFlightAdmission};
 use crate::request_candidate_runtime::{
     ensure_execution_request_candidate_slot, record_local_request_candidate_extra_data,
     record_local_request_candidate_status, record_local_request_candidate_status_snapshot,
@@ -1857,10 +1855,10 @@ async fn execute_execution_runtime_sync_impl(
         .unwrap_or_else(|| "-".to_string());
     let candidate_started_at = Instant::now();
     let candidate_started_unix_secs = current_request_candidate_unix_ms();
-    let _provider_pool_in_flight_guard =
-        match acquire_provider_pool_execution_guard(state, &plan, report_context.as_ref()).await? {
-            ProviderPoolInFlightAdmission::Acquired(guard) => guard,
-            ProviderPoolInFlightAdmission::Saturated { limit } => {
+    let _provider_in_flight_guard =
+        match acquire_provider_execution_guard(state, &plan, report_context.as_ref()).await? {
+            ProviderInFlightAdmission::Acquired(guard) => guard,
+            ProviderInFlightAdmission::Saturated { limit } => {
                 record_local_runtime_candidate_skip_reason(
                     state,
                     trace_id,

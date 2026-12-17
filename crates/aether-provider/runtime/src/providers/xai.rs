@@ -5,25 +5,25 @@ use aether_provider_transport::xai::{
     insert_cli_identity_headers, XAI_CHAT_PROXY_BASE_URL, XAI_PROVIDER_TYPE,
 };
 
-use crate::capability::ProviderPoolCapabilities;
+use crate::capability::ProviderQuotaCapabilities;
 use crate::provider::{
-    provider_pool_endpoint_format_matches, provider_pool_matching_endpoint, ProviderPoolAdapter,
+    provider_endpoint_format_matches, provider_matching_endpoint, ProviderQuotaAdapter,
 };
-use crate::quota_refresh::ProviderPoolQuotaRequestSpec;
+use crate::quota_refresh::ProviderQuotaRequestSpec;
 
 pub const XAI_USER_PATH: &str = "/user";
 pub const XAI_BILLING_PATH: &str = "/billing?format=credits";
 
 #[derive(Debug, Clone, Default)]
-pub struct XaiProviderPoolAdapter;
+pub struct XaiProviderQuotaAdapter;
 
-impl ProviderPoolAdapter for XaiProviderPoolAdapter {
+impl ProviderQuotaAdapter for XaiProviderQuotaAdapter {
     fn provider_type(&self) -> &'static str {
         XAI_PROVIDER_TYPE
     }
 
-    fn capabilities(&self) -> ProviderPoolCapabilities {
-        ProviderPoolCapabilities {
+    fn capabilities(&self) -> ProviderQuotaCapabilities {
+        ProviderQuotaCapabilities {
             plan_tier: true,
             quota_reset: true,
             quota_refresh: true,
@@ -35,10 +35,10 @@ impl ProviderPoolAdapter for XaiProviderPoolAdapter {
         endpoints: &[StoredProviderCatalogEndpoint],
         include_inactive: bool,
     ) -> Option<StoredProviderCatalogEndpoint> {
-        provider_pool_matching_endpoint(endpoints, include_inactive, |endpoint| {
-            provider_pool_endpoint_format_matches(endpoint, "openai:responses")
+        provider_matching_endpoint(endpoints, include_inactive, |endpoint| {
+            provider_endpoint_format_matches(endpoint, "openai:responses")
         })
-        .or_else(|| provider_pool_matching_endpoint(endpoints, include_inactive, |_| true))
+        .or_else(|| provider_matching_endpoint(endpoints, include_inactive, |_| true))
     }
 
     fn quota_refresh_missing_endpoint_message(&self) -> String {
@@ -46,10 +46,10 @@ impl ProviderPoolAdapter for XaiProviderPoolAdapter {
     }
 }
 
-pub fn build_xai_pool_user_request(
+pub fn build_xai_user_request(
     key_id: &str,
     authorization: (String, String),
-) -> ProviderPoolQuotaRequestSpec {
+) -> ProviderQuotaRequestSpec {
     build_xai_pool_request(
         format!("xai-user:{key_id}"),
         "xai:user",
@@ -60,11 +60,11 @@ pub fn build_xai_pool_user_request(
     )
 }
 
-pub fn build_xai_pool_billing_request(
+pub fn build_xai_billing_request(
     key_id: &str,
     authorization: (String, String),
     user_id: Option<&str>,
-) -> ProviderPoolQuotaRequestSpec {
+) -> ProviderQuotaRequestSpec {
     build_xai_pool_request(
         format!("xai-billing:{key_id}"),
         "xai:billing",
@@ -82,7 +82,7 @@ fn build_xai_pool_request(
     path: &str,
     authorization: (String, String),
     user_id: Option<&str>,
-) -> ProviderPoolQuotaRequestSpec {
+) -> ProviderQuotaRequestSpec {
     let mut headers = BTreeMap::from([
         (authorization.0, authorization.1),
         ("accept".to_string(), "application/json".to_string()),
@@ -92,7 +92,7 @@ fn build_xai_pool_request(
         headers.insert("x-userid".to_string(), user_id.to_string());
     }
 
-    ProviderPoolQuotaRequestSpec {
+    ProviderQuotaRequestSpec {
         request_id,
         provider_name: XAI_PROVIDER_TYPE.to_string(),
         quota_kind: XAI_PROVIDER_TYPE.to_string(),
@@ -109,7 +109,7 @@ fn build_xai_pool_request(
 
 #[cfg(test)]
 mod tests {
-    use super::{build_xai_pool_billing_request, build_xai_pool_user_request};
+    use super::{build_xai_billing_request, build_xai_user_request};
     use aether_provider_transport::xai::{
         XAI_CHAT_PROXY_BASE_URL, XAI_CLIENT_IDENTIFIER_VALUE, XAI_TOKEN_AUTH_VALUE,
     };
@@ -117,8 +117,8 @@ mod tests {
     #[test]
     fn user_and_billing_requests_pin_cli_chat_proxy_and_identity_headers() {
         let authorization = ("authorization".to_string(), "Bearer xai-access".to_string());
-        let user = build_xai_pool_user_request("key-1", authorization.clone());
-        let billing = build_xai_pool_billing_request("key-1", authorization, Some("user-42"));
+        let user = build_xai_user_request("key-1", authorization.clone());
+        let billing = build_xai_billing_request("key-1", authorization, Some("user-42"));
 
         assert_eq!(
             user.url,

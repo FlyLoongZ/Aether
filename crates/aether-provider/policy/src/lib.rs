@@ -1,9 +1,8 @@
-//! Pure provider-pool rules: quota, admin projections, redaction and status
-//! snapshots.
+//! Pure provider rules: quota, redaction and status snapshots.
 //!
 //! These modules only read `serde_json` values and provider-catalog rows, so
 //! they live outside the request-path crate and stay free of adapters, runtime
-//! state and transport. The request-path crate (`aether-provider-pool`) depends
+//! state and transport. The request-path crate (`aether-provider-runtime`) depends
 //! on this one for the shared rules and supplies its adapter facts at the call
 //! site; this crate must never depend back on it.
 

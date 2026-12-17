@@ -894,12 +894,12 @@ async fn gateway_tests_selected_key_with_inactive_provider_or_endpoint_impl() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gateway_tests_selected_keys_without_pool_scheduling_filters() {
+async fn gateway_tests_selected_keys_without_extra_filters() {
     ensure_test_jwt_secret();
-    gateway_tests_selected_keys_without_pool_scheduling_filters_impl().await
+    gateway_tests_selected_keys_without_extra_filters_impl().await
 }
 
-async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
+async fn gateway_tests_selected_keys_without_extra_filters_impl() {
     let executed_keys = Arc::new(Mutex::new(Vec::new()));
     let runtime_executed_keys = Arc::clone(&executed_keys);
     let scripted_sync_execution =
@@ -921,11 +921,11 @@ async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
             }))
             .expect("scripted execution result should deserialize"))
         };
-    let mut provider = sample_provider("provider-pool-test", "Pool Test", 10);
+    let mut provider = sample_provider("provider-quota-test", "Quota Test", 10);
     provider.config = None;
     let mut restricted_key = sample_bound_key(
         "key-restricted",
-        "provider-pool-test",
+        "provider-quota-test",
         "openai:chat",
         "sk-restricted",
     );
@@ -933,15 +933,15 @@ async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
         vec![sample_endpoint(
-            "endpoint-pool-chat",
-            "provider-pool-test",
+            "endpoint-quota-chat",
+            "provider-quota-test",
             "openai:chat",
             "https://api.openai.example/v1",
         )],
         vec![
             sample_bound_key(
                 "key-ready",
-                "provider-pool-test",
+                "provider-quota-test",
                 "openai:chat",
                 "sk-ready",
             ),
@@ -966,11 +966,11 @@ async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
     for mode in ["direct", "global"] {
         for selected_key in [None, Some("key-ready"), Some("key-restricted")] {
             let mut request = json!({
-                "provider_id": "provider-pool-test",
+                "provider_id": "provider-quota-test",
                 "mode": mode,
                 "model": "gpt-4.1",
                 "failover_models": ["gpt-4.1"],
-                "endpoint_id": "endpoint-pool-chat"
+                "endpoint_id": "endpoint-quota-chat"
             });
             if let Some(key_id) = selected_key {
                 request["api_key_ids"] = json!([key_id]);

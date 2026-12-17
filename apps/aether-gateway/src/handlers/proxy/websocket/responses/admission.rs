@@ -10,9 +10,9 @@ use std::time::Instant;
 use aether_contracts::ExecutionPlan;
 
 use crate::execution_runtime::acquire_upstream_execution_gate;
-use crate::provider_pool_demand::{
-    acquire_provider_pool_execution_guard, acquire_provider_pool_execution_guard_unobserved,
-    ProviderPoolInFlightAdmission, ProviderPoolInFlightGuard,
+use crate::provider_admission::{
+    acquire_provider_execution_guard, acquire_provider_execution_guard_unobserved,
+    ProviderInFlightAdmission, ProviderInFlightGuard,
 };
 use crate::upstream_admission::UpstreamTargetAdmissionPermit;
 use crate::{AppState, GatewayError};
@@ -20,7 +20,7 @@ use crate::{AppState, GatewayError};
 pub(crate) struct ResponsesWebSocketTurnAdmission {
     upstream_execution: Option<aether_runtime::ConcurrencyPermit>,
     upstream_target: Option<UpstreamTargetAdmissionPermit>,
-    provider_pool: Option<ProviderPoolInFlightGuard>,
+    provider_guard: Option<ProviderInFlightGuard>,
     acquired_at: Instant,
 }
 
@@ -44,14 +44,12 @@ impl ResponsesWebSocketTurnAdmission {
             }
         };
         let provider_admission = match observation_context {
-            Some(context) => {
-                acquire_provider_pool_execution_guard(state, plan, Some(context)).await?
-            }
-            None => acquire_provider_pool_execution_guard_unobserved(state, plan).await?,
+            Some(context) => acquire_provider_execution_guard(state, plan, Some(context)).await?,
+            None => acquire_provider_execution_guard_unobserved(state, plan).await?,
         };
-        let provider_pool = match provider_admission {
-            ProviderPoolInFlightAdmission::Acquired(guard) => guard,
-            ProviderPoolInFlightAdmission::Saturated { limit } => {
+        let provider_guard = match provider_admission {
+            ProviderInFlightAdmission::Acquired(guard) => guard,
+            ProviderInFlightAdmission::Saturated { limit } => {
                 drop(upstream_target);
                 drop(upstream_execution);
                 return Err(GatewayError::Client {
@@ -64,7 +62,7 @@ impl ResponsesWebSocketTurnAdmission {
         Ok(Self {
             upstream_execution,
             upstream_target,
-            provider_pool,
+            provider_guard,
             acquired_at: Instant::now(),
         })
     }
@@ -73,8 +71,8 @@ impl ResponsesWebSocketTurnAdmission {
     /// work. The remaining permits are local RAII guards and are dropped with
     /// this value.
     pub(crate) async fn release(mut self) {
-        if let Some(provider_pool) = self.provider_pool.take() {
-            provider_pool.release().await;
+        if let Some(provider_guard) = self.provider_guard.take() {
+            provider_guard.release().await;
         }
         drop(self.upstream_target.take());
         drop(self.upstream_execution.take());

@@ -99,8 +99,8 @@ use crate::orchestration::{
     LocalExecutionEffect, LocalExecutionEffectContext, LocalHealthFailureEffect,
     LocalHealthSuccessEffect, LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect,
 };
-use crate::provider_pool_demand::{
-    acquire_provider_pool_execution_guard, ProviderPoolInFlightAdmission, ProviderPoolInFlightGuard,
+use crate::provider_admission::{
+    acquire_provider_execution_guard, ProviderInFlightAdmission, ProviderInFlightGuard,
 };
 use crate::request_candidate_runtime::{
     ensure_execution_request_candidate_slot, persist_local_request_candidate_status_record,
@@ -1834,7 +1834,7 @@ struct DirectPassthroughFinalizerCore {
     pending_recorded: bool,
     stream_started_recorded: bool,
     terminal_failure: Option<StreamFailureReport>,
-    _provider_pool_in_flight_guard: Option<ProviderPoolInFlightGuard>,
+    _provider_in_flight_guard: Option<ProviderInFlightGuard>,
     _upstream_target_permit: Option<crate::upstream_admission::UpstreamTargetAdmissionPermit>,
 }
 
@@ -2211,13 +2211,13 @@ impl DirectPassthroughFinalizerCore {
             pending_recorded: _,
             stream_started_recorded: _,
             terminal_failure,
-            _provider_pool_in_flight_guard,
+            _provider_in_flight_guard,
             _upstream_target_permit,
         } = self;
 
         // Queue backpressure must not keep scarce upstream/provider permits
         // occupied after the client-visible stream has already ended.
-        drop(_provider_pool_in_flight_guard);
+        drop(_provider_in_flight_guard);
         drop(_upstream_target_permit);
         if let Some(record) = deferred_request_candidate_status_record {
             persist_local_request_candidate_status_record(&state, record).await;
@@ -2715,7 +2715,7 @@ impl DirectPassthroughInlineBodyState {
                                 504,
                             ));
                         }
-                        finalizer.core_mut()._provider_pool_in_flight_guard.take();
+                        finalizer.core_mut()._provider_in_flight_guard.take();
                     }
                     None
                 }
@@ -2879,7 +2879,7 @@ async fn execute_stream_from_direct_passthrough(
     stream_started_at: Instant,
     mut stage_trace: RequestStageTrace,
     execution: AdmittedStreamExecution,
-    in_flight_guard: Option<ProviderPoolInFlightGuard>,
+    in_flight_guard: Option<ProviderInFlightGuard>,
     pending_recorded: bool,
 ) -> Result<Option<Response<Body>>, GatewayError> {
     let DirectUpstreamStreamExecution {
@@ -3031,7 +3031,7 @@ async fn execute_stream_from_direct_passthrough(
         pending_recorded,
         stream_started_recorded: false,
         terminal_failure: None,
-        _provider_pool_in_flight_guard: in_flight_guard,
+        _provider_in_flight_guard: in_flight_guard,
         _upstream_target_permit: upstream_target_permit,
     });
     let body_stream = build_direct_passthrough_inline_body_stream(
@@ -3212,10 +3212,10 @@ async fn execute_execution_runtime_stream_inner(
     );
     let candidate_started_unix_secs = current_request_candidate_unix_ms();
     let provider_in_flight_started_at = Instant::now();
-    let mut provider_pool_in_flight_guard =
-        match acquire_provider_pool_execution_guard(state, &plan, report_context.as_ref()).await? {
-            ProviderPoolInFlightAdmission::Acquired(guard) => guard,
-            ProviderPoolInFlightAdmission::Saturated { limit } => {
+    let mut provider_in_flight_guard =
+        match acquire_provider_execution_guard(state, &plan, report_context.as_ref()).await? {
+            ProviderInFlightAdmission::Acquired(guard) => guard,
+            ProviderInFlightAdmission::Saturated { limit } => {
                 record_local_runtime_candidate_skip_reason(
                     state,
                     trace_id,
@@ -3318,7 +3318,7 @@ async fn execute_execution_runtime_stream_inner(
                 lifecycle_pending_recorded,
                 kiro_web_search.frame_stream,
                 false,
-                provider_pool_in_flight_guard.take(),
+                provider_in_flight_guard.take(),
                 retry_scope_out.as_deref_mut(),
                 retry_fallback_out.as_deref_mut(),
                 None,
@@ -3392,7 +3392,7 @@ async fn execute_execution_runtime_stream_inner(
                 stream_started_at,
                 stage_trace: &mut stage_trace,
                 lifecycle_pending_recorded: &mut lifecycle_pending_recorded,
-                provider_pool_in_flight_guard: &mut provider_pool_in_flight_guard,
+                provider_in_flight_guard: &mut provider_in_flight_guard,
                 retry_scope_out: retry_scope_out.as_deref_mut(),
                 retry_fallback_out: retry_fallback_out.as_deref_mut(),
             })
@@ -3493,7 +3493,7 @@ async fn execute_execution_runtime_stream_inner(
                 stream_started_at,
                 stage_trace,
                 execution,
-                provider_pool_in_flight_guard.take(),
+                provider_in_flight_guard.take(),
                 lifecycle_pending_recorded,
             ))
             .await;
@@ -3529,7 +3529,7 @@ async fn execute_execution_runtime_stream_inner(
             lifecycle_pending_recorded,
             frame_stream,
             stream_precommit_committed,
-            provider_pool_in_flight_guard.take(),
+            provider_in_flight_guard.take(),
             retry_scope_out,
             retry_fallback_out,
             None,
@@ -4212,7 +4212,7 @@ async fn execute_stream_from_frame_stream(
     stage_trace: RequestStageTrace,
     lifecycle_pending_recorded: bool,
     frame_stream: BoxStream<'static, Result<Bytes, IoError>>,
-    in_flight_guard: Option<ProviderPoolInFlightGuard>,
+    in_flight_guard: Option<ProviderInFlightGuard>,
 ) -> Result<Option<Response<Body>>, GatewayError> {
     execute_stream_from_frame_stream_with_retry_scope(
         state,
@@ -4251,7 +4251,7 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
     lifecycle_pending_recorded: bool,
     frame_stream: BoxStream<'static, Result<Bytes, IoError>>,
     stream_precommit_committed: bool,
-    in_flight_guard: Option<ProviderPoolInFlightGuard>,
+    in_flight_guard: Option<ProviderInFlightGuard>,
     mut retry_scope_out: Option<&mut AiAttemptRetryScope>,
     mut retry_fallback_out: Option<&mut Option<Response<Body>>>,
     fallback_response_observation: Option<ExecutionResponseObservation>,
@@ -5579,14 +5579,14 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
     );
     let stage_trace_for_report = stage_trace;
     let request_diagnostics_for_report = current_request_diagnostics();
-    let provider_pool_in_flight_guard_for_report = in_flight_guard;
+    let provider_in_flight_guard_for_report = in_flight_guard;
     let usage_producer = state_for_report.usage_runtime.track_producer();
     tokio::spawn(async move {
         let _usage_producer = usage_producer;
         let mut stage_trace_for_report = stage_trace_for_report;
         let _stream_total_guard =
             StageElapsedGuard::from_started_at("stream_total", stream_started_at_for_report);
-        let _provider_pool_in_flight_guard = provider_pool_in_flight_guard_for_report;
+        let _provider_in_flight_guard = provider_in_flight_guard_for_report;
         let mut provider_buffered_body = provider_prefetched_body_for_report;
         let mut buffered_body = StreamBodyCapture::default();
         let mut provider_body_truncated = provider_prefetched_body_truncated;
@@ -6131,7 +6131,7 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
         }
         drop(lines);
         drop(buffered_frames);
-        drop(_provider_pool_in_flight_guard);
+        drop(_provider_in_flight_guard);
 
         if downstream_dropped {
             debug!(

@@ -5,7 +5,7 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidates::StoredRequestCandidate;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
-use aether_provider_pool_policy::{quota as provider_pool_quota, status as provider_pool_status};
+use aether_provider_policy::{quota as provider_quota, status as provider_status};
 use chrono::{DateTime, Utc};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -308,24 +308,22 @@ fn read_key_account_quota_exhaustion_map(
             let exhausted = provider_key_rpm_states
                 .get(candidate.key_id.as_str())
                 .is_some_and(|key| {
-                    let account_exhausted =
-                        provider_pool_quota::provider_pool_key_model_quota_exhausted(
+                    let account_exhausted = provider_quota::provider_key_model_quota_exhausted(
+                        key,
+                        candidate.provider_type.as_str(),
+                        candidate.selected_provider_model_name.as_str(),
+                    )
+                    .unwrap_or_else(|| {
+                        provider_quota::provider_key_account_quota_exhausted(
                             key,
                             candidate.provider_type.as_str(),
-                            candidate.selected_provider_model_name.as_str(),
                         )
-                        .unwrap_or_else(|| {
-                            provider_pool_quota::provider_pool_key_account_quota_exhausted(
-                                key,
-                                candidate.provider_type.as_str(),
-                            )
-                        });
-                    let hard_blocked =
-                        provider_pool_quota::provider_pool_key_model_quota_hard_blocked(
-                            key,
-                            candidate.provider_type.as_str(),
-                            candidate.selected_provider_model_name.as_str(),
-                        );
+                    });
+                    let hard_blocked = provider_quota::provider_key_model_quota_hard_blocked(
+                        key,
+                        candidate.provider_type.as_str(),
+                        candidate.selected_provider_model_name.as_str(),
+                    );
                     hard_blocked || account_exhausted
                 });
             (candidate.key_id.clone(), exhausted)
@@ -385,7 +383,7 @@ fn oauth_invalid_reason_blocks_scheduling(
 ) -> bool {
     let trimmed_reason = invalid_reason.trim();
 
-    let account_state = provider_pool_status::resolve_pool_account_state(
+    let account_state = provider_status::resolve_account_state(
         Some(provider_type),
         key.upstream_metadata.as_ref(),
         Some(trimmed_reason),

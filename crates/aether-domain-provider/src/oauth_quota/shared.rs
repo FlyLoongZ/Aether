@@ -16,7 +16,7 @@ use aether_domain_values::provider::redaction::admin_provider_upstream_metadata_
 use aether_gateway_handler_support::catalog::{
     sync_provider_key_oauth_status_snapshot, sync_provider_key_quota_status_snapshot,
 };
-use aether_provider_pool::{ProviderPoolQuotaRequestSpec, ProviderPoolService};
+use aether_provider_runtime::{ProviderQuotaRequestSpec, ProviderQuotaService};
 use aether_provider_transport::GatewayProviderTransportSnapshot as AdminGatewayProviderTransportSnapshot;
 use aether_provider_transport::LocalOAuthRefreshError as AdminLocalOAuthRefreshError;
 use chrono::{DateTime, Utc};
@@ -198,11 +198,11 @@ pub fn normalize_string_id_list(values: Option<Vec<String>>) -> Option<Vec<Strin
 }
 
 pub fn provider_type_supports_quota_refresh(provider_type: &str) -> bool {
-    ProviderPoolService::with_builtin_adapters().supports_quota_refresh(provider_type)
+    ProviderQuotaService::with_builtin_adapters().supports_quota_refresh(provider_type)
 }
 
 pub fn unsupported_provider_quota_refresh_message(provider_type: &str) -> String {
-    ProviderPoolService::with_builtin_adapters().quota_refresh_unsupported_message(provider_type)
+    ProviderQuotaService::with_builtin_adapters().quota_refresh_unsupported_message(provider_type)
 }
 
 pub fn provider_quota_refresh_endpoint_for_provider(
@@ -210,7 +210,7 @@ pub fn provider_quota_refresh_endpoint_for_provider(
     endpoints: &[StoredProviderCatalogEndpoint],
     include_inactive: bool,
 ) -> Option<StoredProviderCatalogEndpoint> {
-    ProviderPoolService::with_builtin_adapters().quota_refresh_endpoint_for_provider(
+    ProviderQuotaService::with_builtin_adapters().quota_refresh_endpoint_for_provider(
         provider_type,
         endpoints,
         include_inactive,
@@ -218,7 +218,7 @@ pub fn provider_quota_refresh_endpoint_for_provider(
 }
 
 pub fn provider_quota_refresh_missing_endpoint_message(provider_type: &str) -> String {
-    ProviderPoolService::with_builtin_adapters()
+    ProviderQuotaService::with_builtin_adapters()
         .quota_refresh_missing_endpoint_message(provider_type)
 }
 

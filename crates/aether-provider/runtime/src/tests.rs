@@ -21,7 +21,7 @@ struct PoolTestSignals {
     quota_hard_blocked: bool,
 }
 
-trait ProviderPoolServiceTestSignals {
+trait ProviderQuotaServiceTestSignals {
     fn member_signals(
         &self,
         provider_type: &str,
@@ -31,7 +31,7 @@ trait ProviderPoolServiceTestSignals {
     ) -> PoolTestSignals;
 }
 
-impl ProviderPoolServiceTestSignals for ProviderPoolService {
+impl ProviderQuotaServiceTestSignals for ProviderQuotaService {
     fn member_signals(
         &self,
         provider_type: &str,
@@ -40,7 +40,7 @@ impl ProviderPoolServiceTestSignals for ProviderPoolService {
         provider_model_name: Option<&str>,
     ) -> PoolTestSignals {
         let adapter = self.adapter(provider_type);
-        let input = ProviderPoolMemberInput {
+        let input = ProviderQuotaMemberInput {
             provider_type,
             key,
             auth_config,
@@ -54,8 +54,8 @@ impl ProviderPoolServiceTestSignals for ProviderPoolService {
 }
 
 #[test]
-fn builtin_service_registers_provider_pool_adapters() {
-    let service = ProviderPoolService::with_builtin_adapters();
+fn builtin_service_registers_provider_adapters() {
+    let service = ProviderQuotaService::with_builtin_adapters();
 
     assert_eq!(
         service.provider_types().collect::<Vec<_>>(),
@@ -64,16 +64,16 @@ fn builtin_service_registers_provider_pool_adapters() {
     assert!(service
         .adapter("codex")
         .capabilities()
-        .supports(ProviderPoolCapability::PlanTier));
+        .supports(ProviderQuotaCapability::PlanTier));
     assert_eq!(service.adapter("unknown").provider_type(), "default");
 }
 
 #[test]
 fn builtin_service_owns_quota_refresh_support_and_endpoint_selection() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
 
     assert_eq!(
-        service.provider_types_for_capability(ProviderPoolCapability::QuotaRefresh),
+        service.provider_types_for_capability(ProviderQuotaCapability::QuotaRefresh),
         ["antigravity", "codex", "kiro", "xai"]
     );
     assert!(service.supports_quota_refresh("codex"));
@@ -87,7 +87,7 @@ fn builtin_service_owns_quota_refresh_support_and_endpoint_selection() {
 
 #[test]
 fn codex_quota_request_adds_account_header_for_paid_accounts() {
-    let spec = build_codex_pool_quota_request(
+    let spec = build_codex_quota_request(
         "key-1",
         Some(("authorization".to_string(), "Bearer access".to_string())),
         None,
@@ -106,7 +106,7 @@ fn codex_quota_request_adds_account_header_for_paid_accounts() {
 
 #[test]
 fn codex_quota_request_prefers_imported_authorization_header() {
-    let spec = build_codex_pool_quota_request(
+    let spec = build_codex_quota_request(
         "key-1",
         Some((
             "authorization".to_string(),
@@ -129,7 +129,7 @@ fn codex_quota_request_prefers_imported_authorization_header() {
 
 #[test]
 fn codex_agent_identity_quota_request_prefers_dynamic_assertion() {
-    let spec = build_codex_pool_quota_request(
+    let spec = build_codex_quota_request(
         "key-1",
         Some((
             "authorization".to_string(),
@@ -153,7 +153,7 @@ fn codex_agent_identity_quota_request_prefers_dynamic_assertion() {
 
 #[test]
 fn codex_nested_agent_identity_quota_request_prefers_dynamic_assertion() {
-    let spec = build_codex_pool_quota_request(
+    let spec = build_codex_quota_request(
         "key-1",
         Some((
             "authorization".to_string(),
@@ -180,7 +180,7 @@ fn codex_nested_agent_identity_quota_request_prefers_dynamic_assertion() {
 
 #[test]
 fn codex_quota_request_uses_wham_usage_endpoint() {
-    let spec = build_codex_pool_quota_request(
+    let spec = build_codex_quota_request(
         "key-1",
         Some(("authorization".to_string(), "Bearer access".to_string())),
         None,
@@ -203,7 +203,7 @@ fn codex_quota_request_uses_wham_usage_endpoint() {
 
 #[test]
 fn codex_reset_credits_request_uses_wham_detail_endpoint() {
-    let spec = build_codex_pool_reset_credits_request(
+    let spec = build_codex_reset_credits_request(
         "key-1",
         Some(("authorization".to_string(), "Bearer access".to_string())),
         None,
@@ -229,7 +229,7 @@ fn codex_reset_credits_request_uses_wham_detail_endpoint() {
 
 #[test]
 fn codex_reset_credit_consume_request_posts_redeem_request_id() {
-    let spec = build_codex_pool_reset_credit_consume_request(
+    let spec = build_codex_reset_credit_consume_request(
         "key-1",
         Some(("authorization".to_string(), "Bearer access".to_string())),
         None,
@@ -262,7 +262,7 @@ fn codex_reset_credit_consume_request_posts_redeem_request_id() {
 
 #[test]
 fn codex_quota_request_skips_account_header_for_free_accounts() {
-    let spec = build_codex_pool_quota_request(
+    let spec = build_codex_quota_request(
         "key-1",
         Some(("authorization".to_string(), "Bearer access".to_string())),
         None,
@@ -278,9 +278,9 @@ fn codex_quota_request_skips_account_header_for_free_accounts() {
 
 #[test]
 fn kiro_quota_request_includes_profile_arn_when_present() {
-    let spec = build_kiro_pool_quota_request(
+    let spec = build_kiro_quota_request(
         "key-1",
-        &KiroPoolQuotaAuthInput {
+        &KiroQuotaAuthInput {
             authorization_value: "Bearer access".to_string(),
             api_region: "us-west-2".to_string(),
             kiro_version: "0.3.210".to_string(),
@@ -297,9 +297,9 @@ fn kiro_quota_request_includes_profile_arn_when_present() {
 
 #[test]
 fn kiro_quota_request_rejects_region_url_injection() {
-    let spec = build_kiro_pool_quota_request(
+    let spec = build_kiro_quota_request(
         "key-1",
-        &KiroPoolQuotaAuthInput {
+        &KiroQuotaAuthInput {
             authorization_value: "Bearer sensitive-access-token".to_string(),
             api_region: "attacker.example/evil".to_string(),
             kiro_version: "0.3.210".to_string(),
@@ -326,7 +326,7 @@ fn kiro_quota_request_rejects_region_url_injection() {
 #[test]
 fn quota_metadata_provider_type_comes_from_pool_registry() {
     assert_eq!(
-        provider_pool_quota_metadata_provider_type(&json!({
+        provider_quota_metadata_provider_type(&json!({
             "antigravity": {
                 "updated_at": 1_700_000_000u64
             }
@@ -335,7 +335,7 @@ fn quota_metadata_provider_type_comes_from_pool_registry() {
         Some("antigravity")
     );
     assert_eq!(
-        provider_pool_quota_metadata_provider_type(&json!({
+        provider_quota_metadata_provider_type(&json!({
             "custom_provider": {
                 "updated_at": 1_700_000_000u64
             }
@@ -358,13 +358,13 @@ fn codex_minimum_quota_respects_boundary_and_provider() {
             "codex": { "primary_used_percent": used_percent }
         })));
         assert_eq!(
-            provider_pool_key_minimum_quota_reached(&key, "codex", None),
+            provider_key_minimum_quota_reached(&key, "codex", None),
             expected,
             "used_percent={used_percent}"
         );
-        assert!(!provider_pool_key_minimum_quota_reached(&key, "kiro", None));
+        assert!(!provider_key_minimum_quota_reached(&key, "kiro", None));
     }
-    assert!(!provider_pool_key_minimum_quota_reached(
+    assert!(!provider_key_minimum_quota_reached(
         &sample_key(None),
         "codex",
         None
@@ -379,7 +379,7 @@ fn codex_minimum_quota_short_model_names_still_use_account_windows() {
         })));
         for model in ["o1", "o3", "", "   "] {
             assert_eq!(
-                provider_pool_key_minimum_quota_reached(&key, "codex", Some(model)),
+                provider_key_minimum_quota_reached(&key, "codex", Some(model)),
                 expected,
                 "model={model:?}, used_percent={used_percent}"
             );
@@ -407,7 +407,7 @@ fn codex_minimum_quota_respects_windows_and_reset() {
         }));
         for model in [None, Some("gpt-5.4")] {
             assert_eq!(
-                provider_pool_key_minimum_quota_reached(&key, "codex", model),
+                provider_key_minimum_quota_reached(&key, "codex", model),
                 expected
             );
         }
@@ -433,12 +433,12 @@ fn codex_minimum_quota_checks_either_window_and_relative_resets() {
             })));
             for model in [None, Some("gpt-5.4")] {
                 assert_eq!(
-                    provider_pool_key_minimum_quota_reached(&key, "codex", model),
+                    provider_key_minimum_quota_reached(&key, "codex", model),
                     expected,
                     "prefix={prefix}, reset_seconds={reset_seconds}, model={model:?}"
                 );
             }
-            assert!(!provider_pool_key_account_quota_exhausted(&key, "codex"));
+            assert!(!provider_key_account_quota_exhausted(&key, "codex"));
         }
     }
 }
@@ -472,7 +472,7 @@ fn codex_minimum_quota_uses_newest_source_with_or_without_model() {
             }));
             for model in [None, Some("gpt-5.4")] {
                 assert_eq!(
-                    provider_pool_key_minimum_quota_reached(&key, "codex", model),
+                    provider_key_minimum_quota_reached(&key, "codex", model),
                     snapshot_reached != metadata_wins,
                     "snapshot_at={snapshot_at:?}, metadata_at={metadata_at:?}, model={model:?}"
                 );
@@ -503,18 +503,16 @@ fn codex_minimum_quota_isolates_model_buckets_and_checks_each_model_window() {
                 ]
             }
         }));
-        assert!(provider_pool_key_minimum_quota_reached(
+        assert!(provider_key_minimum_quota_reached(
             &key,
             "codex",
             Some("gpt-5.3-codex-spark")
         ));
         for model in [None, Some("gpt-5.4")] {
-            assert!(!provider_pool_key_minimum_quota_reached(
-                &key, "codex", model
-            ));
+            assert!(!provider_key_minimum_quota_reached(&key, "codex", model));
         }
         assert_eq!(
-            provider_pool_key_model_quota_exhausted(&key, "codex", "gpt-5.3-codex-spark"),
+            provider_key_model_quota_exhausted(&key, "codex", "gpt-5.3-codex-spark"),
             Some(false)
         );
     }
@@ -527,11 +525,11 @@ fn codex_minimum_quota_isolates_model_buckets_and_checks_each_model_window() {
             }
         })));
         assert_eq!(
-            provider_pool_key_minimum_quota_reached(&key, "codex", Some("gpt-5.3-codex-spark")),
+            provider_key_minimum_quota_reached(&key, "codex", Some("gpt-5.3-codex-spark")),
             spark_percent == 99.0
         );
         assert_eq!(
-            provider_pool_key_minimum_quota_reached(&key, "codex", Some("gpt-5.4")),
+            provider_key_minimum_quota_reached(&key, "codex", Some("gpt-5.4")),
             account_percent == 99.0
         );
     }
@@ -551,18 +549,18 @@ fn codex_minimum_quota_keeps_model_bucket_when_account_metadata_is_newer() {
             }
         }));
         assert_eq!(
-            provider_pool_key_minimum_quota_reached(&key, "codex", Some("gpt-5.3-codex-spark")),
+            provider_key_minimum_quota_reached(&key, "codex", Some("gpt-5.3-codex-spark")),
             snapshot_ratio == 0.99
         );
         assert_eq!(
-            provider_pool_key_minimum_quota_reached(&key, "codex", Some("gpt-5.4")),
+            provider_key_minimum_quota_reached(&key, "codex", Some("gpt-5.4")),
             account_percent == 99.0
         );
 
         key.upstream_metadata.as_mut().unwrap()["codex"]["spark_primary_used_percent"] =
             json!(account_percent);
         assert_eq!(
-            provider_pool_key_minimum_quota_reached(&key, "codex", Some("gpt-5.3-codex-spark")),
+            provider_key_minimum_quota_reached(&key, "codex", Some("gpt-5.3-codex-spark")),
             account_percent == 99.0,
             "the newer observation for the same model bucket must win"
         );
@@ -585,18 +583,16 @@ fn codex_minimum_quota_supports_remaining_values_and_ignores_unknown_data() {
             "codex": { "quota_by_model": { "spark": metrics } }
         })));
         assert_eq!(
-            provider_pool_key_minimum_quota_reached(&key, "codex", Some("gpt-5.3-codex-spark")),
+            provider_key_minimum_quota_reached(&key, "codex", Some("gpt-5.3-codex-spark")),
             expected,
             "metrics={metrics}"
         );
-        assert!(!provider_pool_key_minimum_quota_reached(
-            &key, "codex", None
-        ));
+        assert!(!provider_key_minimum_quota_reached(&key, "codex", None));
     }
     let disabled = sample_key(Some(json!({
         "codex": { "primary_used_percent": 99.0, "primary_window_minutes": 0 }
     })));
-    assert!(!provider_pool_key_minimum_quota_reached(
+    assert!(!provider_key_minimum_quota_reached(
         &disabled, "codex", None
     ));
 
@@ -607,7 +603,7 @@ fn codex_minimum_quota_supports_remaining_values_and_ignores_unknown_data() {
             "windows": [{ "code": "weekly", "used_ratio": 0.99 }]
         }
     }));
-    assert!(!provider_pool_key_minimum_quota_reached(
+    assert!(!provider_key_minimum_quota_reached(
         &mismatched,
         "codex",
         None
@@ -616,7 +612,7 @@ fn codex_minimum_quota_supports_remaining_values_and_ignores_unknown_data() {
 
 #[test]
 fn provider_quota_exhaustion_is_adapter_owned() {
-    assert!(provider_pool_key_account_quota_exhausted(
+    assert!(provider_key_account_quota_exhausted(
         &sample_key(Some(json!({
             "codex": {
                 "allowed": false,
@@ -625,7 +621,7 @@ fn provider_quota_exhaustion_is_adapter_owned() {
         }))),
         "codex",
     ));
-    assert!(provider_pool_key_account_quota_exhausted(
+    assert!(provider_key_account_quota_exhausted(
         &sample_key(Some(json!({
             "codex": {
                 "has_credits": false,
@@ -634,7 +630,7 @@ fn provider_quota_exhaustion_is_adapter_owned() {
         }))),
         "codex",
     ));
-    assert!(provider_pool_key_account_quota_exhausted(
+    assert!(provider_key_account_quota_exhausted(
         &sample_key(Some(json!({
             "kiro": {
                 "remaining": 0
@@ -642,7 +638,7 @@ fn provider_quota_exhaustion_is_adapter_owned() {
         }))),
         "kiro",
     ));
-    assert!(!provider_pool_key_account_quota_exhausted(
+    assert!(!provider_key_account_quota_exhausted(
         &sample_key(Some(json!({
             "codex": {
                 "has_credits": false,
@@ -651,7 +647,7 @@ fn provider_quota_exhaustion_is_adapter_owned() {
         }))),
         "codex",
     ));
-    assert!(!provider_pool_key_account_quota_exhausted(
+    assert!(!provider_key_account_quota_exhausted(
         &sample_key(Some(json!({
             "codex": {
                 "allowed": true,
@@ -676,7 +672,7 @@ fn provider_quota_exhaustion_is_adapter_owned() {
             }]
         }
     }));
-    assert!(provider_pool_key_account_quota_exhausted(
+    assert!(provider_key_account_quota_exhausted(
         &explicit_codex_limit,
         "codex",
     ));
@@ -705,9 +701,7 @@ fn provider_quota_exhaustion_snapshot_expires_after_reset_at() {
             }]
         }
     }));
-    assert!(!provider_pool_key_account_quota_exhausted(
-        &expired, "codex"
-    ));
+    assert!(!provider_key_account_quota_exhausted(&expired, "codex"));
 
     let mut active = sample_key(None);
     active.status_snapshot = Some(json!({
@@ -725,12 +719,12 @@ fn provider_quota_exhaustion_snapshot_expires_after_reset_at() {
             }]
         }
     }));
-    assert!(provider_pool_key_account_quota_exhausted(&active, "codex"));
+    assert!(provider_key_account_quota_exhausted(&active, "codex"));
 }
 
 #[test]
 fn antigravity_model_quota_exhaustion_does_not_block_other_models() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(None);
     key.status_snapshot = Some(json!({
         "quota": {
@@ -765,7 +759,7 @@ fn antigravity_model_quota_exhaustion_does_not_block_other_models() {
 
 #[test]
 fn antigravity_tiered_model_quota_wins_over_display_only_group_windows() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(None);
     key.status_snapshot = Some(json!({
         "quota": {
@@ -799,7 +793,7 @@ fn antigravity_tiered_model_quota_wins_over_display_only_group_windows() {
 
 #[test]
 fn antigravity_tiered_variant_does_not_match_another_model_family() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(None);
     key.status_snapshot = Some(json!({
         "quota": {
@@ -825,7 +819,7 @@ fn antigravity_tiered_variant_does_not_match_another_model_family() {
 
 #[test]
 fn codex_standard_and_spark_quota_families_are_independent() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut standard_exhausted = sample_key(None);
     standard_exhausted.status_snapshot = Some(json!({
         "quota": {
@@ -885,7 +879,7 @@ fn provider_quota_exhaustion_metadata_expires_after_reset_at() {
         .expect("system time should be after unix epoch")
         .as_secs();
 
-    assert!(!provider_pool_key_account_quota_exhausted(
+    assert!(!provider_key_account_quota_exhausted(
         &sample_key(Some(json!({
             "codex": {
                 "updated_at": now.saturating_sub(600),
@@ -897,7 +891,7 @@ fn provider_quota_exhaustion_metadata_expires_after_reset_at() {
         }))),
         "codex",
     ));
-    assert!(provider_pool_key_account_quota_exhausted(
+    assert!(provider_key_account_quota_exhausted(
         &sample_key(Some(json!({
             "codex": {
                 "updated_at": now,
@@ -911,7 +905,7 @@ fn provider_quota_exhaustion_metadata_expires_after_reset_at() {
 
 #[test]
 fn model_quota_windows_are_isolated_without_provider_specific_names() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(None);
     key.status_snapshot = Some(json!({
         "quota": {
@@ -956,7 +950,7 @@ fn model_quota_windows_are_isolated_without_provider_specific_names() {
 
 #[test]
 fn legacy_family_prefix_is_matched_by_model_tokens() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(None);
     key.status_snapshot = Some(json!({
         "quota": {
@@ -980,7 +974,7 @@ fn legacy_family_prefix_is_matched_by_model_tokens() {
 
 #[test]
 fn compact_model_bucket_identity_matches_request_tokens() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(None);
     key.status_snapshot = Some(json!({
         "quota": {
@@ -1008,7 +1002,7 @@ fn compact_model_bucket_identity_matches_request_tokens() {
 
 #[test]
 fn model_family_token_matches_versioned_alias_without_hardcoding_name() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(None);
     key.status_snapshot = Some(json!({
         "quota": {
@@ -1031,7 +1025,7 @@ fn model_family_token_matches_versioned_alias_without_hardcoding_name() {
 
 #[test]
 fn model_only_snapshot_does_not_poison_account_fallback() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(None);
     key.status_snapshot = Some(json!({
         "quota": {
@@ -1057,7 +1051,7 @@ fn model_only_snapshot_does_not_poison_account_fallback() {
 
 #[test]
 fn model_map_quota_is_resolved_without_materialized_windows() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(None);
     key.status_snapshot = Some(json!({
         "quota": {
@@ -1085,7 +1079,7 @@ fn model_map_quota_is_resolved_without_materialized_windows() {
 
 #[test]
 fn raw_provider_metadata_model_bucket_overrides_account_snapshot() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(Some(json!({
         "codex": {
             "updated_at": 1_700_000_001u64,
@@ -1120,7 +1114,7 @@ fn raw_provider_metadata_model_bucket_overrides_account_snapshot() {
 
 #[test]
 fn model_quota_availability_suppresses_account_hard_block() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(None);
     key.status_snapshot = Some(json!({
         "quota": {
@@ -1145,7 +1139,7 @@ fn model_quota_availability_suppresses_account_hard_block() {
 
 #[test]
 fn newer_model_quota_observation_wins_over_stale_snapshot() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     let mut key = sample_key(Some(json!({
         "codex": {
             "updated_at": 1_700_000_200u64,
@@ -1182,7 +1176,7 @@ fn codex_newer_flat_quota_metadata_clears_stale_exhausted_snapshot() {
         .duration_since(std::time::UNIX_EPOCH)
         .expect("system time should be after unix epoch")
         .as_secs();
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     // Headers and quota refreshes persist the flat metadata shape while the
     // derived snapshot may still describe the previous quota observation.
     for used_percent in [83.0, 99.0, 100.0] {
@@ -1218,7 +1212,7 @@ fn codex_newer_flat_quota_metadata_clears_stale_exhausted_snapshot() {
             assert_eq!(signals.quota_exhausted, used_percent >= 100.0);
             assert!(!signals.quota_hard_blocked);
             assert_eq!(
-                provider_pool_key_minimum_quota_reached(&key, "codex", model),
+                provider_key_minimum_quota_reached(&key, "codex", model),
                 used_percent >= 99.0
             );
         }
@@ -1227,7 +1221,7 @@ fn codex_newer_flat_quota_metadata_clears_stale_exhausted_snapshot() {
 
 #[test]
 fn codex_account_and_model_quota_agree_on_explicit_allow_and_deny_flags() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     for (flags, exhausted) in [
         (json!({ "allowed": true }), false),
         (json!({ "limit_reached": false }), false),
@@ -1253,9 +1247,7 @@ fn codex_account_and_model_quota_agree_on_explicit_allow_and_deny_flags() {
                 );
                 // The opt-in reserve still protects a numerically full
                 // window even when the upstream reports it as allowed.
-                assert!(provider_pool_key_minimum_quota_reached(
-                    &key, "codex", model
-                ));
+                assert!(provider_key_minimum_quota_reached(&key, "codex", model));
             }
         }
     }
@@ -1263,7 +1255,7 @@ fn codex_account_and_model_quota_agree_on_explicit_allow_and_deny_flags() {
 
 #[test]
 fn codex_model_quota_honors_latest_account_refusal_without_blocking_spark() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     for include_window in [false, true] {
         let mut metadata = json!({
             "updated_at": 300,
@@ -1302,7 +1294,7 @@ fn codex_model_quota_honors_latest_account_refusal_without_blocking_spark() {
 
 #[test]
 fn codex_quota_source_freshness_supports_all_timestamp_formats() {
-    let service = ProviderPoolService::with_builtin_adapters();
+    let service = ProviderQuotaService::with_builtin_adapters();
     for observed_at in [
         json!(1_700_000_200_u64),
         json!(1_700_000_200_000_u64),
@@ -1332,19 +1324,17 @@ fn codex_quota_source_freshness_supports_all_timestamp_formats() {
                 let signals = service.member_signals("codex", &key, None, model);
                 assert!(!signals.quota_exhausted, "timestamp={observed_at}");
                 assert!(!signals.quota_hard_blocked, "timestamp={observed_at}");
-                assert!(!provider_pool_key_minimum_quota_reached(
-                    &key, "codex", model
-                ));
+                assert!(!provider_key_minimum_quota_reached(&key, "codex", model));
             }
 
             // Swap freshness while retaining the same observations. An
             // older usable bucket cannot erase a later exhausted snapshot.
             key.status_snapshot.as_mut().unwrap()["quota"]["observed_at"] =
                 json!("2023-11-14T22:18:20Z");
-            assert!(provider_pool_key_account_quota_exhausted(&key, "codex"));
-            assert!(provider_pool_key_quota_hard_blocked(&key, "codex"));
+            assert!(provider_key_account_quota_exhausted(&key, "codex"));
+            assert!(provider_key_quota_hard_blocked(&key, "codex"));
             assert_eq!(
-                provider_pool_key_model_quota_exhausted(&key, "codex", "gpt-5.4"),
+                provider_key_model_quota_exhausted(&key, "codex", "gpt-5.4"),
                 Some(true)
             );
         }
@@ -1372,10 +1362,10 @@ fn codex_account_quota_recovery_requires_new_account_observation() {
                 "windows": [{ "code": "weekly", "used_ratio": 1.0 }]
             }
         }));
-        assert!(provider_pool_key_account_quota_exhausted(&key, "codex"));
-        assert!(provider_pool_key_quota_hard_blocked(&key, "codex"));
+        assert!(provider_key_account_quota_exhausted(&key, "codex"));
+        assert!(provider_key_quota_hard_blocked(&key, "codex"));
         assert_eq!(
-            provider_pool_key_model_quota_exhausted(&key, "codex", "gpt-5.4"),
+            provider_key_model_quota_exhausted(&key, "codex", "gpt-5.4"),
             Some(true)
         );
     }
@@ -1391,8 +1381,8 @@ fn codex_account_quota_recovery_requires_new_account_observation() {
     key.status_snapshot = Some(json!({
         "quota": { "provider_type": "codex", "updated_at": 200, "exhausted": false }
     }));
-    assert!(provider_pool_key_account_quota_exhausted(&key, "codex"));
-    assert!(provider_pool_key_quota_hard_blocked(&key, "codex"));
+    assert!(provider_key_account_quota_exhausted(&key, "codex"));
+    assert!(provider_key_quota_hard_blocked(&key, "codex"));
 }
 
 #[test]
@@ -1409,7 +1399,7 @@ fn codex_account_updates_do_not_override_independent_model_quota() {
             }
         }));
         assert_eq!(
-            provider_pool_key_model_quota_exhausted(&key, "codex", "gpt-5.3-codex-spark"),
+            provider_key_model_quota_exhausted(&key, "codex", "gpt-5.3-codex-spark"),
             Some(spark_ratio >= 1.0)
         );
     }
@@ -1422,7 +1412,7 @@ fn codex_explicit_quota_block_is_hard_until_reset() {
         .expect("system time should be after unix epoch")
         .as_secs();
 
-    assert!(provider_pool_key_quota_hard_blocked(
+    assert!(provider_key_quota_hard_blocked(
         &sample_key(Some(json!({
             "codex": {
                 "updated_at": now,
@@ -1433,7 +1423,7 @@ fn codex_explicit_quota_block_is_hard_until_reset() {
         }))),
         "codex",
     ));
-    assert!(!provider_pool_key_quota_hard_blocked(
+    assert!(!provider_key_quota_hard_blocked(
         &sample_key(Some(json!({
             "codex": {
                 "updated_at": now,
@@ -1443,7 +1433,7 @@ fn codex_explicit_quota_block_is_hard_until_reset() {
         }))),
         "codex",
     ));
-    assert!(!provider_pool_key_quota_hard_blocked(
+    assert!(!provider_key_quota_hard_blocked(
         &sample_key(Some(json!({
             "codex": {
                 "updated_at": now.saturating_sub(600),
@@ -1467,10 +1457,7 @@ fn codex_explicit_quota_block_is_hard_until_reset() {
             "reset_at": now.saturating_add(3600)
         }
     }));
-    assert!(provider_pool_key_quota_hard_blocked(
-        &snapshot_blocked,
-        "codex",
-    ));
+    assert!(provider_key_quota_hard_blocked(&snapshot_blocked, "codex",));
     snapshot_blocked.status_snapshot = Some(json!({
         "quota": {
             "version": 2,
@@ -1482,10 +1469,7 @@ fn codex_explicit_quota_block_is_hard_until_reset() {
             "reset_at": now.saturating_sub(60)
         }
     }));
-    assert!(!provider_pool_key_quota_hard_blocked(
-        &snapshot_blocked,
-        "codex",
-    ));
+    assert!(!provider_key_quota_hard_blocked(&snapshot_blocked, "codex",));
 }
 
 #[test]

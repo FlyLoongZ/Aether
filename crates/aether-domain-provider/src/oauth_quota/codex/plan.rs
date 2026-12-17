@@ -5,9 +5,9 @@ use super::super::shared::{
 use crate::host::ProviderHost;
 use aether_admin_api::AdminAppState;
 use aether_contracts::{ContractError, ProxySnapshot};
-use aether_provider_pool::{
-    build_codex_pool_quota_request, build_codex_pool_reset_credit_consume_request,
-    build_codex_pool_reset_credits_request, ProviderPoolQuotaRequestSpec,
+use aether_provider_runtime::{
+    build_codex_quota_request, build_codex_reset_credit_consume_request,
+    build_codex_reset_credits_request, ProviderQuotaRequestSpec,
 };
 use aether_provider_transport::GatewayProviderTransportSnapshot as AdminGatewayProviderTransportSnapshot;
 
@@ -24,9 +24,9 @@ fn codex_auth_config(
 pub fn build_codex_quota_request_spec(
     transport: &AdminGatewayProviderTransportSnapshot,
     resolved_oauth_auth: Option<(String, String)>,
-) -> Result<ProviderPoolQuotaRequestSpec, String> {
+) -> Result<ProviderQuotaRequestSpec, String> {
     let auth_config = codex_auth_config(transport);
-    let mut request = build_codex_pool_quota_request(
+    let mut request = build_codex_quota_request(
         &transport.key.id,
         resolved_oauth_auth,
         Some(transport.key.decrypted_api_key.as_str()),
@@ -42,9 +42,9 @@ pub fn build_codex_quota_request_spec(
 pub fn build_codex_reset_credits_request_spec(
     transport: &AdminGatewayProviderTransportSnapshot,
     resolved_oauth_auth: Option<(String, String)>,
-) -> Result<ProviderPoolQuotaRequestSpec, String> {
+) -> Result<ProviderQuotaRequestSpec, String> {
     let auth_config = codex_auth_config(transport);
-    let mut request = build_codex_pool_reset_credits_request(
+    let mut request = build_codex_reset_credits_request(
         &transport.key.id,
         resolved_oauth_auth,
         Some(transport.key.decrypted_api_key.as_str()),
@@ -61,9 +61,9 @@ pub fn build_codex_reset_credit_consume_request_spec(
     transport: &AdminGatewayProviderTransportSnapshot,
     resolved_oauth_auth: Option<(String, String)>,
     idempotency_key: &str,
-) -> Result<ProviderPoolQuotaRequestSpec, String> {
+) -> Result<ProviderQuotaRequestSpec, String> {
     let auth_config = codex_auth_config(transport);
-    let mut request = build_codex_pool_reset_credit_consume_request(
+    let mut request = build_codex_reset_credit_consume_request(
         &transport.key.id,
         resolved_oauth_auth,
         Some(transport.key.decrypted_api_key.as_str()),
@@ -80,7 +80,7 @@ pub fn build_codex_reset_credit_consume_request_spec(
 pub async fn execute_codex_quota_plan<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     transport: &AdminGatewayProviderTransportSnapshot,
-    spec: ProviderPoolQuotaRequestSpec,
+    spec: ProviderQuotaRequestSpec,
     proxy_override: Option<&ProxySnapshot>,
 ) -> Result<ProviderQuotaExecutionOutcome, ContractError> {
     let proxy = match proxy_override {
@@ -104,7 +104,7 @@ pub async fn execute_codex_quota_plan<H: ProviderHost + ?Sized>(
 pub async fn execute_codex_reset_credit_plan<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     transport: &AdminGatewayProviderTransportSnapshot,
-    spec: ProviderPoolQuotaRequestSpec,
+    spec: ProviderQuotaRequestSpec,
     proxy_override: Option<&ProxySnapshot>,
 ) -> Result<ProviderQuotaExecutionOutcome, ContractError> {
     let proxy = match proxy_override {

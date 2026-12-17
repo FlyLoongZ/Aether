@@ -1,24 +1,24 @@
-//! Thin gateway wrapper over `aether_provider_pool::demand`.
+//! Thin gateway wrapper over `aether_provider_runtime::demand`.
 //!
 //! Provider in-flight demand tracking only needs a `RuntimeState` handle, so the
-//! implementation lives in `aether-provider-pool`. Only the two admission entry
+//! implementation lives in `aether-provider-runtime`. Only the two admission entry
 //! points stay here: they resolve the per-key concurrency limit through
 //! `AppState`'s provider-catalog read, which is gateway data-layer state and
-//! must not leak into the pool crate.
+//! must not leak into the runtime crate.
 
 use aether_contracts::ExecutionPlan;
 
-pub(crate) use aether_provider_pool::{ProviderPoolInFlightAdmission, ProviderPoolInFlightGuard};
+pub(crate) use aether_provider_runtime::{ProviderInFlightAdmission, ProviderInFlightGuard};
 
 use crate::{AppState, GatewayError};
 
-pub(crate) async fn acquire_provider_pool_execution_guard(
+pub(crate) async fn acquire_provider_execution_guard(
     state: &AppState,
     plan: &ExecutionPlan,
     report_context: Option<&serde_json::Value>,
-) -> Result<ProviderPoolInFlightAdmission, GatewayError> {
+) -> Result<ProviderInFlightAdmission, GatewayError> {
     let concurrent_limit = provider_key_concurrent_limit(state, &plan.key_id).await?;
-    aether_provider_pool::acquire_provider_pool_execution_guard(
+    aether_provider_runtime::acquire_provider_execution_guard(
         state.runtime_state.clone(),
         state.execution_activity.clone(),
         plan,
@@ -29,12 +29,12 @@ pub(crate) async fn acquire_provider_pool_execution_guard(
     .map_err(|error| GatewayError::Internal(error.to_string()))
 }
 
-pub(crate) async fn acquire_provider_pool_execution_guard_unobserved(
+pub(crate) async fn acquire_provider_execution_guard_unobserved(
     state: &AppState,
     plan: &ExecutionPlan,
-) -> Result<ProviderPoolInFlightAdmission, GatewayError> {
+) -> Result<ProviderInFlightAdmission, GatewayError> {
     let concurrent_limit = provider_key_concurrent_limit(state, &plan.key_id).await?;
-    aether_provider_pool::acquire_provider_pool_execution_guard_unobserved(
+    aether_provider_runtime::acquire_provider_execution_guard_unobserved(
         state.runtime_state.clone(),
         plan,
         concurrent_limit,

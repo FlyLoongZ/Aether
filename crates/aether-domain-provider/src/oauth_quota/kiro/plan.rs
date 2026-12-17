@@ -5,7 +5,7 @@ use super::super::shared::{
 use crate::host::ProviderHost;
 use aether_admin_api::AdminAppState;
 use aether_contracts::{ContractError, ProxySnapshot};
-use aether_provider_pool::{build_kiro_pool_quota_request, KiroPoolQuotaAuthInput};
+use aether_provider_runtime::{build_kiro_quota_request, KiroQuotaAuthInput};
 use aether_provider_transport::kiro::KiroRequestAuth as AdminKiroRequestAuth;
 use aether_provider_transport::GatewayProviderTransportSnapshot as AdminGatewayProviderTransportSnapshot;
 
@@ -23,9 +23,9 @@ pub async fn execute_kiro_quota_plan<H: ProviderHost + ?Sized>(
         aether_provider_transport::resolve_transport_execution_timeouts(transport),
         proxy.as_ref(),
     ));
-    let spec = build_kiro_pool_quota_request(
+    let spec = build_kiro_quota_request(
         &transport.key.id,
-        &KiroPoolQuotaAuthInput {
+        &KiroQuotaAuthInput {
             authorization_value: auth.value.clone(),
             api_region: auth.auth_config.effective_api_region().to_string(),
             kiro_version: auth.auth_config.effective_kiro_version().to_string(),

@@ -3,15 +3,13 @@ use std::collections::BTreeMap;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
 use serde_json::Value;
 
-use crate::capability::ProviderPoolCapabilities;
+use crate::capability::ProviderQuotaCapabilities;
 use crate::provider::{
-    provider_pool_endpoint_format_matches, provider_pool_matching_endpoint, ProviderPoolAdapter,
-    ProviderPoolMemberInput,
+    provider_endpoint_format_matches, provider_matching_endpoint, ProviderQuotaAdapter,
+    ProviderQuotaMemberInput,
 };
-use crate::quota::{
-    provider_pool_key_model_quota_hard_blocked, provider_pool_key_quota_hard_blocked,
-};
-use crate::quota_refresh::ProviderPoolQuotaRequestSpec;
+use crate::quota::{provider_key_model_quota_hard_blocked, provider_key_quota_hard_blocked};
+use crate::quota_refresh::ProviderQuotaRequestSpec;
 
 pub const CODEX_WHAM_USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
 pub const CODEX_WHAM_RESET_CREDITS_URL: &str =
@@ -21,27 +19,27 @@ pub const CODEX_WHAM_RESET_CREDITS_CONSUME_URL: &str =
 const PLACEHOLDER_API_KEY: &str = "__placeholder__";
 
 #[derive(Debug, Clone, Default)]
-pub struct CodexProviderPoolAdapter;
+pub struct CodexProviderQuotaAdapter;
 
-impl ProviderPoolAdapter for CodexProviderPoolAdapter {
+impl ProviderQuotaAdapter for CodexProviderQuotaAdapter {
     fn provider_type(&self) -> &'static str {
         "codex"
     }
 
-    fn capabilities(&self) -> ProviderPoolCapabilities {
-        ProviderPoolCapabilities {
+    fn capabilities(&self) -> ProviderQuotaCapabilities {
+        ProviderQuotaCapabilities {
             plan_tier: true,
             quota_reset: true,
             quota_refresh: true,
         }
     }
 
-    fn quota_hard_blocked(&self, input: &ProviderPoolMemberInput<'_>) -> bool {
+    fn quota_hard_blocked(&self, input: &ProviderQuotaMemberInput<'_>) -> bool {
         match input.provider_model_name {
             Some(model) => {
-                provider_pool_key_model_quota_hard_blocked(input.key, input.provider_type, model)
+                provider_key_model_quota_hard_blocked(input.key, input.provider_type, model)
             }
-            None => provider_pool_key_quota_hard_blocked(input.key, input.provider_type),
+            None => provider_key_quota_hard_blocked(input.key, input.provider_type),
         }
     }
 
@@ -50,8 +48,8 @@ impl ProviderPoolAdapter for CodexProviderPoolAdapter {
         endpoints: &[StoredProviderCatalogEndpoint],
         include_inactive: bool,
     ) -> Option<StoredProviderCatalogEndpoint> {
-        provider_pool_matching_endpoint(endpoints, include_inactive, |endpoint| {
-            provider_pool_endpoint_format_matches(endpoint, "openai:responses")
+        provider_matching_endpoint(endpoints, include_inactive, |endpoint| {
+            provider_endpoint_format_matches(endpoint, "openai:responses")
         })
     }
 
@@ -122,15 +120,15 @@ fn build_codex_wham_headers(
     Ok(headers)
 }
 
-pub fn build_codex_pool_quota_request(
+pub fn build_codex_quota_request(
     key_id: &str,
     resolved_oauth_auth: Option<(String, String)>,
     decrypted_api_key: Option<&str>,
     auth_config: Option<&Value>,
-) -> Result<ProviderPoolQuotaRequestSpec, String> {
+) -> Result<ProviderQuotaRequestSpec, String> {
     let headers = build_codex_wham_headers(resolved_oauth_auth, decrypted_api_key, auth_config)?;
 
-    Ok(ProviderPoolQuotaRequestSpec {
+    Ok(ProviderQuotaRequestSpec {
         request_id: format!("codex-quota:{key_id}"),
         provider_name: "codex".to_string(),
         quota_kind: "codex".to_string(),
@@ -145,15 +143,15 @@ pub fn build_codex_pool_quota_request(
     })
 }
 
-pub fn build_codex_pool_reset_credits_request(
+pub fn build_codex_reset_credits_request(
     key_id: &str,
     resolved_oauth_auth: Option<(String, String)>,
     decrypted_api_key: Option<&str>,
     auth_config: Option<&Value>,
-) -> Result<ProviderPoolQuotaRequestSpec, String> {
+) -> Result<ProviderQuotaRequestSpec, String> {
     let headers = build_codex_wham_headers(resolved_oauth_auth, decrypted_api_key, auth_config)?;
 
-    Ok(ProviderPoolQuotaRequestSpec {
+    Ok(ProviderQuotaRequestSpec {
         request_id: format!("codex-reset-credits:{key_id}"),
         provider_name: "codex".to_string(),
         quota_kind: "codex_reset_credits".to_string(),
@@ -168,13 +166,13 @@ pub fn build_codex_pool_reset_credits_request(
     })
 }
 
-pub fn build_codex_pool_reset_credit_consume_request(
+pub fn build_codex_reset_credit_consume_request(
     key_id: &str,
     resolved_oauth_auth: Option<(String, String)>,
     decrypted_api_key: Option<&str>,
     auth_config: Option<&Value>,
     redeem_request_id: &str,
-) -> Result<ProviderPoolQuotaRequestSpec, String> {
+) -> Result<ProviderQuotaRequestSpec, String> {
     let redeem_request_id = redeem_request_id.trim();
     if redeem_request_id.is_empty() {
         return Err("缺少 Codex reset credit 幂等请求 ID".to_string());
@@ -184,7 +182,7 @@ pub fn build_codex_pool_reset_credit_consume_request(
         build_codex_wham_headers(resolved_oauth_auth, decrypted_api_key, auth_config)?;
     headers.insert("content-type".to_string(), "application/json".to_string());
 
-    Ok(ProviderPoolQuotaRequestSpec {
+    Ok(ProviderQuotaRequestSpec {
         request_id: format!("codex-reset-credit-consume:{key_id}:{redeem_request_id}"),
         provider_name: "codex".to_string(),
         quota_kind: "codex_reset_credit_consume".to_string(),

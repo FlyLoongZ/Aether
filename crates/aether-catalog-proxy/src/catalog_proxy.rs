@@ -14,7 +14,7 @@
 
 use aether_contracts::ContractError;
 use aether_crypto::{looks_like_python_fernet_ciphertext, SecretKey};
-use aether_provider_pool_policy::redaction::{
+use aether_provider_policy::redaction::{
     admin_json_field_has_contextual_secrets, admin_json_field_is_sensitive,
     admin_proxy_credential_field, AdminProxyCredentialField,
 };

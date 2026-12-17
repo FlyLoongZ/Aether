@@ -1,7 +1,7 @@
-//! Fixtures shared by the migrated admin key-pool and usage integration
+//! Fixtures shared by the migrated admin usage integration
 //! scenarios.
 //!
-//! The gateway's own `tests::control::admin::{pool,usage}` suites lived inside
+//! The gateway's own `tests::control::admin::{usage}` suites lived inside
 //! the app, so they could call the local admin handlers directly and rely on the
 //! `#[cfg(test)]` administrator identity. An integration build has neither: the
 //! scenarios go through the real router with the real admin access-token path,
@@ -38,7 +38,6 @@ pub use aether_gateway_fixtures::{
     sample_key, sample_provider, seal_catalog_auth_config, DEV_ENCRYPTION_KEY,
     TEST_ADMIN_DEVICE_ID, TEST_ADMIN_SESSION_ID,
 };
-pub use aether_pool_core::{provider_key_pool_score_id, provider_key_pool_score_scope};
 
 /// Install a deterministic JWT secret for scenarios that authenticate through
 /// the local admin access-token path.
@@ -53,7 +52,7 @@ pub fn ensure_test_jwt_secret() {
         if std::env::var("JWT_SECRET_KEY").is_err() {
             std::env::set_var(
                 "JWT_SECRET_KEY",
-                "aether-integration-control-pool-usage-jwt-secret-0123456789abcdef",
+                "aether-integration-control-usage-jwt-secret-0123456789abcdef",
             );
         }
     });

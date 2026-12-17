@@ -1189,24 +1189,6 @@ fn upstream_execution_stream_hold_mode_defaults_to_first_body() {
     );
 }
 
-#[test]
-fn unused_persistence_skips_pool_internal_candidates() {
-    assert!(should_skip_unused_persistence(Some(&json!({
-        "candidate_group_id": "pool-group",
-        "pool_key_index": 0,
-    }))));
-    assert!(should_skip_unused_persistence(Some(&json!({
-        "candidate_group_id": "pool-group",
-        "pool_key_index": 1,
-    }))));
-    assert!(!should_skip_unused_persistence(Some(&json!({
-        "candidate_group_id": "pool-group",
-    }))));
-    assert!(!should_skip_unused_persistence(Some(&json!({
-        "candidate_index": 1,
-    }))));
-}
-
 #[tokio::test]
 async fn stream_candidate_watchdog_marks_failed_candidate_and_continues() {
     let writer = Arc::new(TestRequestCandidateWriter::default());

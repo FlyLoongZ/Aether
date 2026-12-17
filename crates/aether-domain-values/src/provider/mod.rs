@@ -1,7 +1,7 @@
 // The `quota` / `redaction` / `status` rules live in
-// `aether-provider-pool-policy`. The re-exports keep every
+// `aether-provider-policy`. The re-exports keep every
 // `aether_domain_values::provider::{redaction, status}::…` path working.
-pub use aether_provider_pool_policy::{redaction, status};
+pub use aether_provider_policy::{redaction, status};
 
 pub mod endpoints;
 pub mod models;

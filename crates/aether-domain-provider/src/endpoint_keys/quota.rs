@@ -2,7 +2,7 @@
 //!
 //! The route only selects: it resolves the key set (explicit `key_ids`, or every
 //! active key plus every account-blocked one) and hands the provider, endpoint and
-//! list to `refresh_provider_pool_quota_locally`.
+//! list to `refresh_provider_quota_locally`.
 //!
 //! A fixed-type provider missing the endpoint the probe needs has its template
 //! reconciled on the spot and the endpoint list re-read, so a Codex provider that lost
@@ -13,7 +13,7 @@
 
 use crate::endpoint_keys::responses::not_found_response;
 use crate::host::ProviderHost;
-use crate::oauth_quota::dispatch::refresh_provider_pool_quota_locally;
+use crate::oauth_quota::dispatch::refresh_provider_quota_locally;
 use crate::oauth_quota::shared::normalize_string_id_list;
 use crate::oauth_quota::shared::{
     provider_quota_refresh_endpoint_for_provider, provider_quota_refresh_missing_endpoint_message,
@@ -225,7 +225,7 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
         ));
     }
 
-    let Some(payload) = refresh_provider_pool_quota_locally(
+    let Some(payload) = refresh_provider_quota_locally(
         state,
         &provider,
         &endpoint,

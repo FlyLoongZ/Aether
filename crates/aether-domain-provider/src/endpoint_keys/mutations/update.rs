@@ -8,8 +8,8 @@
 //!
 //! A changed model filter or `auto_fetch_models` re-fetches the list synchronously; a
 //! fetch that yields nothing is a `500` naming the upstream's own error, because the
-//! console expects a saved key to have its models. Pool scores are re-seeded and a
-//! failure there is only logged; the response is the same key payload the list renders.
+//! console expects a saved key to have its models. A model-fetch failure is only
+//! logged; the response is the same key payload the list renders.
 
 use crate::endpoint_keys::responses::{
     bad_request_response, conflict_response, not_found_response,

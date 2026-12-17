@@ -16,12 +16,12 @@ pub fn build_quota_snapshot_payload(
 
 pub fn build_provider_quota_execution_plan(
     transport: &AdminGatewayProviderTransportSnapshot,
-    spec: ProviderPoolQuotaRequestSpec,
+    spec: ProviderQuotaRequestSpec,
     proxy: Option<ProxySnapshot>,
     transport_profile: Option<ResolvedTransportProfile>,
     timeouts: Option<ExecutionTimeouts>,
 ) -> ExecutionPlan {
-    let ProviderPoolQuotaRequestSpec {
+    let ProviderQuotaRequestSpec {
         request_id,
         provider_name,
         quota_kind: _,
@@ -437,7 +437,7 @@ where
             metadata_update,
         ));
         quota_snapshot_provider_type =
-            aether_provider_pool::provider_pool_quota_metadata_provider_type(metadata_update);
+            aether_provider_runtime::provider_quota_metadata_provider_type(metadata_update);
     }
     if let Some(encrypted_auth_config) = encrypted_auth_config.as_ref() {
         latest_key.encrypted_auth_config = Some(encrypted_auth_config.clone());

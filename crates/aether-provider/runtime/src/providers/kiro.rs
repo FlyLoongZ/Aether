@@ -4,18 +4,18 @@ use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEn
 use url::form_urlencoded;
 use uuid::Uuid;
 
-use crate::capability::ProviderPoolCapabilities;
+use crate::capability::ProviderQuotaCapabilities;
 use crate::provider::{
-    provider_pool_endpoint_format_matches, provider_pool_matching_endpoint, ProviderPoolAdapter,
+    provider_endpoint_format_matches, provider_matching_endpoint, ProviderQuotaAdapter,
 };
-use crate::quota_refresh::ProviderPoolQuotaRequestSpec;
+use crate::quota_refresh::ProviderQuotaRequestSpec;
 use aether_provider_transport::kiro::normalize_kiro_region;
 
 pub const KIRO_USAGE_LIMITS_PATH: &str = "/getUsageLimits";
 pub const KIRO_USAGE_SDK_VERSION: &str = "1.0.0";
 
 #[derive(Clone, PartialEq)]
-pub struct KiroPoolQuotaAuthInput {
+pub struct KiroQuotaAuthInput {
     pub authorization_value: String,
     pub api_region: String,
     pub kiro_version: String,
@@ -23,10 +23,10 @@ pub struct KiroPoolQuotaAuthInput {
     pub profile_arn: Option<String>,
 }
 
-impl std::fmt::Debug for KiroPoolQuotaAuthInput {
+impl std::fmt::Debug for KiroQuotaAuthInput {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("KiroPoolQuotaAuthInput")
+            .debug_struct("KiroQuotaAuthInput")
             .field("authorization_value", &"[REDACTED]")
             .field("api_region", &self.api_region)
             .field("kiro_version", &self.kiro_version)
@@ -37,15 +37,15 @@ impl std::fmt::Debug for KiroPoolQuotaAuthInput {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct KiroProviderPoolAdapter;
+pub struct KiroProviderQuotaAdapter;
 
-impl ProviderPoolAdapter for KiroProviderPoolAdapter {
+impl ProviderQuotaAdapter for KiroProviderQuotaAdapter {
     fn provider_type(&self) -> &'static str {
         "kiro"
     }
 
-    fn capabilities(&self) -> ProviderPoolCapabilities {
-        ProviderPoolCapabilities {
+    fn capabilities(&self) -> ProviderQuotaCapabilities {
+        ProviderQuotaCapabilities {
             plan_tier: true,
             quota_reset: true,
             quota_refresh: true,
@@ -57,10 +57,10 @@ impl ProviderPoolAdapter for KiroProviderPoolAdapter {
         endpoints: &[StoredProviderCatalogEndpoint],
         include_inactive: bool,
     ) -> Option<StoredProviderCatalogEndpoint> {
-        provider_pool_matching_endpoint(endpoints, include_inactive, |endpoint| {
-            provider_pool_endpoint_format_matches(endpoint, "claude:messages")
+        provider_matching_endpoint(endpoints, include_inactive, |endpoint| {
+            provider_endpoint_format_matches(endpoint, "claude:messages")
         })
-        .or_else(|| provider_pool_matching_endpoint(endpoints, include_inactive, |_| true))
+        .or_else(|| provider_matching_endpoint(endpoints, include_inactive, |_| true))
     }
 
     fn quota_refresh_missing_endpoint_message(&self) -> String {
@@ -68,10 +68,10 @@ impl ProviderPoolAdapter for KiroProviderPoolAdapter {
     }
 }
 
-pub fn build_kiro_pool_quota_request(
+pub fn build_kiro_quota_request(
     key_id: &str,
-    auth: &KiroPoolQuotaAuthInput,
-) -> ProviderPoolQuotaRequestSpec {
+    auth: &KiroQuotaAuthInput,
+) -> ProviderQuotaRequestSpec {
     let host = format!("q.{}.amazonaws.com", normalize_region(&auth.api_region));
     let machine_id = auth.machine_id.trim();
     let ide_tag = if machine_id.is_empty() {
@@ -95,7 +95,7 @@ pub fn build_kiro_pool_quota_request(
         serializer.append_pair("profileArn", profile_arn);
     }
 
-    ProviderPoolQuotaRequestSpec {
+    ProviderQuotaRequestSpec {
         request_id: format!("kiro-quota:{key_id}"),
         provider_name: "kiro".to_string(),
         quota_kind: "kiro".to_string(),
@@ -144,11 +144,11 @@ fn normalize_kiro_version(value: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::KiroPoolQuotaAuthInput;
+    use super::KiroQuotaAuthInput;
 
     #[test]
     fn quota_auth_debug_output_redacts_authorization() {
-        let input = KiroPoolQuotaAuthInput {
+        let input = KiroQuotaAuthInput {
             authorization_value: "Bearer kiro-secret-canary".to_string(),
             api_region: "us-east-1".to_string(),
             kiro_version: "1.0.0".to_string(),

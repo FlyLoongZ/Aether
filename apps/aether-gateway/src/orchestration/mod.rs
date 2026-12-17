@@ -25,8 +25,8 @@ pub(crate) use aether_gateway_orchestration::{
 };
 
 pub(crate) use aether_gateway_orchestration::attempt::{
-    attempt_identity_from_report_context, local_execution_candidate_metadata_from_report_context,
-    next_same_key_retry_attempt, ExecutionAttemptIdentity, LocalExecutionCandidateMetadata,
+    attempt_identity_from_report_context, next_same_key_retry_attempt, ExecutionAttemptIdentity,
+    LocalExecutionCandidateMetadata,
 };
 pub(crate) use aether_gateway_orchestration::classifier::classify_local_failover;
 pub(crate) use aether_gateway_orchestration::codex_quota_breaker::{

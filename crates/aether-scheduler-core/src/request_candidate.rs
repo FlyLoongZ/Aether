@@ -40,7 +40,6 @@ pub struct SchedulerRequestCandidateReportContext {
     pub proxy: Option<Value>,
     pub error_flow: Option<Value>,
     pub candidate_group_id: Option<String>,
-    pub pool_key_index: Option<u32>,
     pub ranking_mode: Option<String>,
     pub priority_mode: Option<String>,
     pub ranking_index: Option<u32>,
@@ -88,7 +87,6 @@ struct ReportCandidateExtraDataInput {
     proxy: Option<Value>,
     error_flow: Option<Value>,
     candidate_group_id: Option<String>,
-    pool_key_index: Option<u32>,
     ranking_mode: Option<String>,
     priority_mode: Option<String>,
     ranking_index: Option<u32>,
@@ -186,7 +184,6 @@ pub fn parse_request_candidate_report_context(
             .cloned()
             .filter(|value| !value.is_null()),
         candidate_group_id: string_field(report_context, "candidate_group_id"),
-        pool_key_index: u32_field(report_context, "pool_key_index"),
         ranking_mode: string_field(report_context, "ranking_mode"),
         priority_mode: string_field(report_context, "priority_mode"),
         ranking_index: u32_field(report_context, "ranking_index"),
@@ -231,7 +228,6 @@ pub fn resolve_report_request_candidate_slot(
         proxy,
         error_flow,
         candidate_group_id,
-        pool_key_index,
         ranking_mode,
         priority_mode,
         ranking_index,
@@ -256,7 +252,6 @@ pub fn resolve_report_request_candidate_slot(
         proxy,
         error_flow,
         candidate_group_id,
-        pool_key_index,
         ranking_mode,
         priority_mode,
         ranking_index,
@@ -382,7 +377,6 @@ pub fn build_execution_request_candidate_seed(
             proxy: metadata.proxy,
             error_flow: metadata.error_flow,
             candidate_group_id: metadata.candidate_group_id,
-            pool_key_index: metadata.pool_key_index,
             ranking_mode: metadata.ranking_mode,
             priority_mode: metadata.priority_mode,
             ranking_index: metadata.ranking_index,
@@ -548,7 +542,6 @@ fn build_local_request_candidate_extra_data(
         proxy: metadata.and_then(|metadata| metadata.proxy.clone()),
         error_flow: metadata.and_then(|metadata| metadata.error_flow.clone()),
         candidate_group_id: metadata.and_then(|metadata| metadata.candidate_group_id.clone()),
-        pool_key_index: metadata.and_then(|metadata| metadata.pool_key_index),
         ranking_mode: metadata.and_then(|metadata| metadata.ranking_mode.clone()),
         priority_mode: metadata.and_then(|metadata| metadata.priority_mode.clone()),
         ranking_index: metadata.and_then(|metadata| metadata.ranking_index),
@@ -769,7 +762,6 @@ fn build_report_candidate_extra_data(input: ReportCandidateExtraDataInput) -> Op
         proxy,
         error_flow,
         candidate_group_id,
-        pool_key_index,
         ranking_mode,
         priority_mode,
         ranking_index,
@@ -836,16 +828,6 @@ fn build_report_candidate_extra_data(input: ReportCandidateExtraDataInput) -> Op
         extra_data.insert(
             "candidate_group_id".to_string(),
             Value::String(candidate_group_id.clone()),
-        );
-        extra_data.insert(
-            "pool_group_id".to_string(),
-            Value::String(candidate_group_id),
-        );
-    }
-    if let Some(pool_key_index) = pool_key_index {
-        extra_data.insert(
-            "pool_key_index".to_string(),
-            Value::Number(pool_key_index.into()),
         );
     }
     if let Some(ranking_mode) = ranking_mode {
@@ -1057,8 +1039,7 @@ mod tests {
                 "decision": "retry_next_candidate",
                 "propagation": "suppressed"
             },
-            "candidate_group_id": "pool-group-1",
-            "pool_key_index": 2
+            "candidate_group_id": "group-1"
         })))
         .expect("metadata");
 
@@ -1124,19 +1105,7 @@ mod tests {
             slot.extra_data
                 .as_ref()
                 .and_then(|value| value.get("candidate_group_id")),
-            Some(&json!("pool-group-1"))
-        );
-        assert_eq!(
-            slot.extra_data
-                .as_ref()
-                .and_then(|value| value.get("pool_group_id")),
-            Some(&json!("pool-group-1"))
-        );
-        assert_eq!(
-            slot.extra_data
-                .as_ref()
-                .and_then(|value| value.get("pool_key_index")),
-            Some(&json!(2))
+            Some(&json!("group-1"))
         );
     }
 
@@ -1227,8 +1196,8 @@ mod tests {
                     "demoted_by": "cross_format",
                     "routing_trace": {
                         "group_id": "routing-group-1",
-                        "pool_expansion": [{
-                            "pool_group_id": "pool-1",
+                        "expansion": [{
+                            "group_id": "group-1",
                             "key_id": "key-1",
                             "selected_order": 0
                         }]

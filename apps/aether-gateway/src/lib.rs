@@ -37,9 +37,9 @@ mod orchestration;
 mod plan_usage_policy;
 mod privacy;
 mod process_metrics;
+mod provider_admission;
 #[cfg(test)]
 pub(crate) mod provider_oauth;
-mod provider_pool_demand;
 mod rate_limit;
 // `RequestActivity` and the request wrapper are the front door's own lifecycle
 // (admission permit, usage producer, disconnect completion, diagnostics scope).

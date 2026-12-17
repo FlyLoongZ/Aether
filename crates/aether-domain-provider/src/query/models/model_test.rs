@@ -1088,10 +1088,7 @@ fn provider_query_test_key_sort_key(
     now_unix_secs: u64,
 ) -> (u8, u8, i32, u64, i32) {
     let quota_exhausted =
-        aether_provider_pool_policy::quota::provider_pool_key_account_quota_exhausted(
-            key,
-            provider_type,
-        );
+        aether_provider_policy::quota::provider_key_account_quota_exhausted(key, provider_type);
     let circuit_open = key
         .circuit_breaker_by_format
         .as_ref()

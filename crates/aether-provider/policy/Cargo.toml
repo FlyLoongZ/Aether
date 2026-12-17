@@ -1,10 +1,10 @@
 [package]
-name = "aether-provider-pool-policy"
+name = "aether-provider-policy"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Pure provider-pool quota, scheduling-preset, redaction and status rules for Aether"
+description = "Pure provider quota, redaction and status rules for Aether"
 publish = false
 
 [dependencies]

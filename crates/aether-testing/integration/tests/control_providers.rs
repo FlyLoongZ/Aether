@@ -2005,4 +2005,3 @@ async fn local_admin_provider_delete_task_status_attaches_audit_only_for_termina
     assert_eq!(running_payload["task_id"], "task-running");
     assert_eq!(running_payload["status"], "running");
 }
-

@@ -817,7 +817,7 @@ mod tests {
 
     /// 每一个结算分支都必须释放 lease：这条不变量跨越整张结算表。
     #[test]
-    fn every_settlement_branch_releases_the_pool_key_lease() {
+    fn every_settlement_branch_releases_the_attempt_lease() {
         let providers = [
             terminal(200),
             terminal(429),

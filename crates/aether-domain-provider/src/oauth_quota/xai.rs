@@ -13,7 +13,7 @@ use aether_data_contracts::repository::provider_catalog::{
 };
 use aether_domain_values::provider::quota::parse_xai_billing_response;
 use aether_domain_values::provider::redaction::admin_provider_metadata_bucket_safe_json;
-use aether_provider_pool::{build_xai_pool_billing_request, build_xai_pool_user_request};
+use aether_provider_runtime::{build_xai_billing_request, build_xai_user_request};
 use aether_provider_transport::xai::{
     extract_xai_user_id_from_auth_config, extract_xai_user_id_from_value, xai_auth_uses_api,
 };
@@ -24,7 +24,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 async fn execute_xai_quota_plan<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     transport: &AdminGatewayProviderTransportSnapshot,
-    spec: aether_provider_pool::ProviderPoolQuotaRequestSpec,
+    spec: aether_provider_runtime::ProviderQuotaRequestSpec,
     proxy_override: Option<&ProxySnapshot>,
 ) -> Result<ProviderQuotaExecutionOutcome, ContractError> {
     let proxy = match proxy_override {
@@ -151,7 +151,7 @@ pub async fn refresh_xai_provider_quota_locally<H: ProviderHost + ?Sized>(
         let user_id = match execute_xai_quota_plan(
             state,
             &transport,
-            build_xai_pool_user_request(
+            build_xai_user_request(
                 &transport.key.id,
                 xai_authorization_from_header(&authorization),
             ),
@@ -171,7 +171,7 @@ pub async fn refresh_xai_provider_quota_locally<H: ProviderHost + ?Sized>(
         let result = match execute_xai_quota_plan(
             state,
             &transport,
-            build_xai_pool_billing_request(
+            build_xai_billing_request(
                 &transport.key.id,
                 xai_authorization_from_header(&authorization),
                 user_id.as_deref(),

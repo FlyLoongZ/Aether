@@ -1,8 +1,8 @@
-//! Pure provider-pool quota rules.
+//! Pure provider quota rules.
 //!
 //! Account quota is observed as `serde_json` snapshots on provider-catalog
 //! rows, so every rule here reads data only: the request path
-//! (`aether-provider-pool`) and the admin projections both call these
+//! (`aether-provider-runtime`) and the admin projections both call these
 //! functions instead of keeping one copy each.
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -20,14 +20,14 @@ use serde_json::{json, Map, Value};
 /// (`allowed`/`limit_reached`, `remaining`, `prepaid_balance`, ...) rather than
 /// as quota windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProviderPoolQuotaProfile {
+pub enum ProviderQuotaProfile {
     Default,
     Codex,
     Kiro,
     Xai,
 }
 
-impl ProviderPoolQuotaProfile {
+impl ProviderQuotaProfile {
     pub fn from_provider_type(provider_type: &str) -> Self {
         match provider_type.trim().to_ascii_lowercase().as_str() {
             "codex" => Self::Codex,
@@ -43,54 +43,49 @@ impl ProviderPoolQuotaProfile {
 /// A resolved model bucket wins: providers are free to expose independent
 /// per-model quota alongside the account bucket, and the account signal must
 /// not block a model that still has capacity.
-pub fn provider_pool_key_quota_exhausted(
+pub fn provider_key_quota_exhausted(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
     provider_model_name: Option<&str>,
 ) -> bool {
     if let Some(exhausted) = provider_model_name
-        .and_then(|model| provider_pool_model_quota_exhausted(key, provider_type, model))
+        .and_then(|model| provider_model_quota_exhausted(key, provider_type, model))
     {
         return exhausted;
     }
-    provider_pool_key_account_quota_exhausted(key, provider_type)
+    provider_key_account_quota_exhausted(key, provider_type)
 }
 
 /// Whether the account quota observed for this key is exhausted.
-pub fn provider_pool_key_account_quota_exhausted(
+pub fn provider_key_account_quota_exhausted(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
 ) -> bool {
-    match ProviderPoolQuotaProfile::from_provider_type(provider_type) {
-        ProviderPoolQuotaProfile::Default => {
-            provider_pool_quota_snapshot_exhausted_decision(key, provider_type).unwrap_or(false)
+    match ProviderQuotaProfile::from_provider_type(provider_type) {
+        ProviderQuotaProfile::Default => {
+            provider_quota_snapshot_exhausted_decision(key, provider_type).unwrap_or(false)
         }
-        ProviderPoolQuotaProfile::Codex => codex_key_account_quota_exhausted(key, provider_type),
-        ProviderPoolQuotaProfile::Kiro => {
-            provider_pool_quota_snapshot_exhausted_decision(key, provider_type).unwrap_or_else(
-                || {
-                    provider_pool_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)
-                        .is_some_and(kiro_quota_exhausted_from_bucket)
-                },
-            )
+        ProviderQuotaProfile::Codex => codex_key_account_quota_exhausted(key, provider_type),
+        ProviderQuotaProfile::Kiro => {
+            provider_quota_snapshot_exhausted_decision(key, provider_type).unwrap_or_else(|| {
+                provider_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)
+                    .is_some_and(kiro_quota_exhausted_from_bucket)
+            })
         }
-        ProviderPoolQuotaProfile::Xai => {
-            provider_pool_quota_snapshot_exhausted_decision(key, provider_type).unwrap_or_else(
-                || {
-                    provider_pool_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)
-                        .is_some_and(xai_quota_exhausted_from_bucket)
-                },
-            )
-        }
+        ProviderQuotaProfile::Xai => provider_quota_snapshot_exhausted_decision(key, provider_type)
+            .unwrap_or_else(|| {
+                provider_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)
+                    .is_some_and(xai_quota_exhausted_from_bucket)
+            }),
     }
 }
 
-pub fn provider_pool_key_quota_hard_blocked(
+pub fn provider_key_quota_hard_blocked(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
 ) -> bool {
-    match ProviderPoolQuotaProfile::from_provider_type(provider_type) {
-        ProviderPoolQuotaProfile::Codex => codex_explicit_quota_block_active(key, provider_type),
+    match ProviderQuotaProfile::from_provider_type(provider_type) {
+        ProviderQuotaProfile::Codex => codex_explicit_quota_block_active(key, provider_type),
         _ => false,
     }
 }
@@ -98,16 +93,14 @@ pub fn provider_pool_key_quota_hard_blocked(
 /// Model-aware hard-block lookup for pre-scheduler candidate filtering.  Some
 /// providers expose permanent account flags alongside independent model
 /// buckets; a resolved model bucket suppresses the account-level flag.
-pub fn provider_pool_key_model_quota_hard_blocked(
+pub fn provider_key_model_quota_hard_blocked(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
     provider_model_name: &str,
 ) -> bool {
-    match ProviderPoolQuotaProfile::from_provider_type(provider_type) {
-        ProviderPoolQuotaProfile::Codex => {
-            if provider_pool_model_quota_exhausted(key, provider_type, provider_model_name)
-                .is_some()
-            {
+    match ProviderQuotaProfile::from_provider_type(provider_type) {
+        ProviderQuotaProfile::Codex => {
+            if provider_model_quota_exhausted(key, provider_type, provider_model_name).is_some() {
                 return false;
             }
             codex_explicit_quota_block_active(key, provider_type)
@@ -123,25 +116,24 @@ fn codex_key_account_quota_exhausted(key: &StoredProviderCatalogKey, provider_ty
     if let Some(bucket) = codex_newer_account_quota_metadata(key, provider_type) {
         return codex_quota_exhausted_from_bucket(bucket);
     }
-    if let Some(quota_snapshot) = provider_pool_member_quota_snapshot(key, provider_type) {
-        let explicitly_exhausted = provider_pool_json_bool(quota_snapshot.get("allowed"))
-            == Some(false)
-            || provider_pool_json_bool(quota_snapshot.get("limit_reached")) == Some(true);
+    if let Some(quota_snapshot) = provider_member_quota_snapshot(key, provider_type) {
+        let explicitly_exhausted = provider_json_bool(quota_snapshot.get("allowed")) == Some(false)
+            || provider_json_bool(quota_snapshot.get("limit_reached")) == Some(true);
         if explicitly_exhausted {
-            let observed_at = provider_pool_timestamp_unix_secs(
+            let observed_at = provider_timestamp_unix_secs(
                 quota_snapshot
                     .get("observed_at")
                     .or_else(|| quota_snapshot.get("updated_at")),
             );
-            return !provider_pool_current_unix_secs().is_some_and(|now_unix_secs| {
-                provider_pool_reset_deadline_elapsed(quota_snapshot, observed_at, now_unix_secs)
+            return !provider_current_unix_secs().is_some_and(|now_unix_secs| {
+                provider_reset_deadline_elapsed(quota_snapshot, observed_at, now_unix_secs)
             });
         }
     }
-    if let Some(exhausted) = provider_pool_quota_snapshot_exhausted_decision(key, provider_type) {
+    if let Some(exhausted) = provider_quota_snapshot_exhausted_decision(key, provider_type) {
         return exhausted;
     }
-    provider_pool_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)
+    provider_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)
         .is_some_and(codex_quota_exhausted_from_bucket)
 }
 
@@ -151,28 +143,28 @@ fn codex_explicit_quota_block_active(key: &StoredProviderCatalogKey, provider_ty
     if let Some(bucket) = codex_newer_account_quota_metadata(key, provider_type) {
         return codex_explicit_quota_block_from_bucket(bucket);
     }
-    let Some(quota_snapshot) = provider_pool_member_quota_snapshot(key, provider_type) else {
-        return provider_pool_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)
+    let Some(quota_snapshot) = provider_member_quota_snapshot(key, provider_type) else {
+        return provider_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)
             .is_some_and(codex_explicit_quota_block_from_bucket);
     };
-    let explicitly_blocked = provider_pool_json_bool(quota_snapshot.get("allowed")) == Some(false)
-        || provider_pool_json_bool(quota_snapshot.get("limit_reached")) == Some(true);
+    let explicitly_blocked = provider_json_bool(quota_snapshot.get("allowed")) == Some(false)
+        || provider_json_bool(quota_snapshot.get("limit_reached")) == Some(true);
     if !explicitly_blocked {
         return false;
     }
-    let observed_at = provider_pool_timestamp_unix_secs(
+    let observed_at = provider_timestamp_unix_secs(
         quota_snapshot
             .get("observed_at")
             .or_else(|| quota_snapshot.get("updated_at")),
     );
-    !provider_pool_current_unix_secs().is_some_and(|now_unix_secs| {
-        provider_pool_reset_deadline_elapsed(quota_snapshot, observed_at, now_unix_secs)
+    !provider_current_unix_secs().is_some_and(|now_unix_secs| {
+        provider_reset_deadline_elapsed(quota_snapshot, observed_at, now_unix_secs)
     })
 }
 
 fn codex_explicit_quota_block_from_bucket(bucket: &Map<String, Value>) -> bool {
-    (provider_pool_json_bool(bucket.get("allowed")) == Some(false)
-        || provider_pool_json_bool(bucket.get("limit_reached")) == Some(true))
+    (provider_json_bool(bucket.get("allowed")) == Some(false)
+        || provider_json_bool(bucket.get("limit_reached")) == Some(true))
         && !["primary", "secondary"]
             .into_iter()
             .any(|prefix| codex_window_reset_elapsed(bucket, prefix))
@@ -185,22 +177,22 @@ fn codex_newer_account_quota_metadata<'a>(
     key: &'a StoredProviderCatalogKey,
     provider_type: &str,
 ) -> Option<&'a Map<String, Value>> {
-    let snapshot = provider_pool_member_quota_snapshot(key, provider_type)?;
-    let metadata = provider_pool_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)?;
-    if !provider_pool_codex_metadata_has_account_quota(metadata) {
+    let snapshot = provider_member_quota_snapshot(key, provider_type)?;
+    let metadata = provider_metadata_bucket(key.upstream_metadata.as_ref(), provider_type)?;
+    if !provider_codex_metadata_has_account_quota(metadata) {
         return None;
     }
-    let metadata_observed_at = provider_pool_timestamp_unix_secs(metadata.get("observed_at"))
-        .or_else(|| provider_pool_timestamp_unix_secs(metadata.get("updated_at")))?;
-    let snapshot_observed_at = provider_pool_timestamp_unix_secs(snapshot.get("observed_at"))
-        .or_else(|| provider_pool_timestamp_unix_secs(snapshot.get("updated_at")));
+    let metadata_observed_at = provider_timestamp_unix_secs(metadata.get("observed_at"))
+        .or_else(|| provider_timestamp_unix_secs(metadata.get("updated_at")))?;
+    let snapshot_observed_at = provider_timestamp_unix_secs(snapshot.get("observed_at"))
+        .or_else(|| provider_timestamp_unix_secs(snapshot.get("updated_at")));
     snapshot_observed_at
         .is_none_or(|observed_at| metadata_observed_at >= observed_at)
         .then_some(metadata)
 }
 
 fn codex_window_reset_elapsed(bucket: &Map<String, Value>, prefix: &str) -> bool {
-    let Some(now_unix_secs) = provider_pool_current_unix_secs() else {
+    let Some(now_unix_secs) = provider_current_unix_secs() else {
         return false;
     };
     let mut window = Map::new();
@@ -217,22 +209,22 @@ fn codex_window_reset_elapsed(bucket: &Map<String, Value>, prefix: &str) -> bool
             window.insert(target.to_string(), value.clone());
         }
     }
-    provider_pool_reset_deadline_elapsed(
+    provider_reset_deadline_elapsed(
         &window,
-        provider_pool_timestamp_unix_secs(bucket.get("updated_at")),
+        provider_timestamp_unix_secs(bucket.get("updated_at")),
         now_unix_secs,
     )
 }
 
 fn codex_window_used_percent_exhausted(bucket: &Map<String, Value>, prefix: &str) -> bool {
     let used_percent_key = format!("{prefix}_used_percent");
-    provider_pool_json_f64(bucket.get(used_percent_key.as_str()))
+    provider_json_f64(bucket.get(used_percent_key.as_str()))
         .is_some_and(|value| value >= 100.0 && !codex_window_reset_elapsed(bucket, prefix))
 }
 
 fn codex_quota_exhausted_from_bucket(bucket: &Map<String, Value>) -> bool {
-    let allowed = provider_pool_json_bool(bucket.get("allowed"));
-    let limit_reached = provider_pool_json_bool(bucket.get("limit_reached"));
+    let allowed = provider_json_bool(bucket.get("allowed"));
+    let limit_reached = provider_json_bool(bucket.get("limit_reached"));
     if allowed == Some(false) || limit_reached == Some(true) {
         let reset_elapsed = ["primary", "secondary"]
             .into_iter()
@@ -244,14 +236,14 @@ fn codex_quota_exhausted_from_bucket(bucket: &Map<String, Value>) -> bool {
     if allowed == Some(true) || limit_reached == Some(false) {
         return false;
     }
-    if provider_pool_json_bool(bucket.get("credits_unlimited")) == Some(true) {
+    if provider_json_bool(bucket.get("credits_unlimited")) == Some(true) {
         return false;
     }
-    let account_windows_exhausted = provider_pool_source_account_quota_exhausted(bucket);
-    let has_window_data = provider_pool_json_f64(bucket.get("primary_used_percent")).is_some()
-        || provider_pool_json_f64(bucket.get("secondary_used_percent")).is_some()
+    let account_windows_exhausted = provider_source_account_quota_exhausted(bucket);
+    let has_window_data = provider_json_f64(bucket.get("primary_used_percent")).is_some()
+        || provider_json_f64(bucket.get("secondary_used_percent")).is_some()
         || account_windows_exhausted.is_some();
-    if !has_window_data && provider_pool_json_bool(bucket.get("has_credits")) == Some(false) {
+    if !has_window_data && provider_json_bool(bucket.get("has_credits")) == Some(false) {
         return true;
     }
     account_windows_exhausted == Some(true)
@@ -262,24 +254,24 @@ fn codex_quota_exhausted_from_bucket(bucket: &Map<String, Value>) -> bool {
 /// Kiro reports a flat usage bucket: `remaining`, `usage_percentage` or
 /// `current_usage` against `usage_limit`, with an optional reset deadline.
 fn kiro_quota_exhausted_from_bucket(bucket: &Map<String, Value>) -> bool {
-    if provider_pool_current_unix_secs().is_some_and(|now| {
-        provider_pool_reset_deadline_elapsed(
+    if provider_current_unix_secs().is_some_and(|now| {
+        provider_reset_deadline_elapsed(
             bucket,
-            provider_pool_timestamp_unix_secs(bucket.get("updated_at")),
+            provider_timestamp_unix_secs(bucket.get("updated_at")),
             now,
         )
     }) {
         return false;
     }
-    if provider_pool_json_f64(bucket.get("remaining")).is_some_and(|value| value <= 0.0) {
+    if provider_json_f64(bucket.get("remaining")).is_some_and(|value| value <= 0.0) {
         return true;
     }
-    if provider_pool_json_f64(bucket.get("usage_percentage")).is_some_and(|value| value >= 100.0) {
+    if provider_json_f64(bucket.get("usage_percentage")).is_some_and(|value| value >= 100.0) {
         return true;
     }
     match (
-        provider_pool_json_f64(bucket.get("usage_limit")),
-        provider_pool_json_f64(bucket.get("current_usage")),
+        provider_json_f64(bucket.get("usage_limit")),
+        provider_json_f64(bucket.get("current_usage")),
     ) {
         (Some(limit), Some(current)) if limit > 0.0 => current >= limit,
         _ => false,
@@ -289,23 +281,23 @@ fn kiro_quota_exhausted_from_bucket(bucket: &Map<String, Value>) -> bool {
 /// xAI usage buckets stay schedulable while prepaid balance or an on-demand
 /// budget covers the next request.
 fn xai_quota_exhausted_from_bucket(bucket: &Map<String, Value>) -> bool {
-    if provider_pool_current_unix_secs().is_some_and(|now| {
-        provider_pool_reset_deadline_elapsed(
+    if provider_current_unix_secs().is_some_and(|now| {
+        provider_reset_deadline_elapsed(
             bucket,
-            provider_pool_timestamp_unix_secs(bucket.get("updated_at")),
+            provider_timestamp_unix_secs(bucket.get("updated_at")),
             now,
         )
     }) {
         return false;
     }
 
-    let usage_exhausted = provider_pool_json_f64(bucket.get("remaining"))
+    let usage_exhausted = provider_json_f64(bucket.get("remaining"))
         .is_some_and(|value| value <= 0.0)
-        || provider_pool_json_f64(bucket.get("usage_percentage"))
+        || provider_json_f64(bucket.get("usage_percentage"))
             .is_some_and(|value| value >= 100.0 - 1e-6)
         || match (
-            provider_pool_json_f64(bucket.get("usage_limit")),
-            provider_pool_json_f64(bucket.get("current_usage")),
+            provider_json_f64(bucket.get("usage_limit")),
+            provider_json_f64(bucket.get("current_usage")),
         ) {
             (Some(limit), Some(current)) if limit > 0.0 => current >= limit,
             _ => false,
@@ -315,18 +307,18 @@ fn xai_quota_exhausted_from_bucket(bucket: &Map<String, Value>) -> bool {
     }
 
     let prepaid_available =
-        provider_pool_json_f64(bucket.get("prepaid_balance")).is_some_and(|value| value > 0.0);
+        provider_json_f64(bucket.get("prepaid_balance")).is_some_and(|value| value > 0.0);
     if prepaid_available {
         return false;
     }
 
-    let on_demand_enabled = provider_pool_json_bool(bucket.get("on_demand_enabled")) != Some(false);
-    let on_demand_cap = provider_pool_json_f64(bucket.get("on_demand_cap")).unwrap_or(0.0);
-    let on_demand_used = provider_pool_json_f64(bucket.get("on_demand_used")).unwrap_or(0.0);
+    let on_demand_enabled = provider_json_bool(bucket.get("on_demand_enabled")) != Some(false);
+    let on_demand_cap = provider_json_f64(bucket.get("on_demand_cap")).unwrap_or(0.0);
+    let on_demand_used = provider_json_f64(bucket.get("on_demand_used")).unwrap_or(0.0);
     !(on_demand_enabled && on_demand_cap > 0.0 && on_demand_used < on_demand_cap)
 }
 
-pub fn provider_pool_member_quota_snapshot<'a>(
+pub fn provider_member_quota_snapshot<'a>(
     key: &'a StoredProviderCatalogKey,
     provider_type: &str,
 ) -> Option<&'a Map<String, Value>> {
@@ -336,7 +328,7 @@ pub fn provider_pool_member_quota_snapshot<'a>(
         .and_then(Value::as_object)
         .and_then(|snapshot| snapshot.get("quota"))
         .and_then(Value::as_object)?;
-    provider_pool_quota_snapshot_matches_provider(quota_snapshot, provider_type)
+    provider_quota_snapshot_matches_provider(quota_snapshot, provider_type)
         .then_some(quota_snapshot)
 }
 
@@ -349,22 +341,22 @@ pub fn provider_pool_member_quota_snapshot<'a>(
 /// resolver compares the metadata supplied by the provider with the selected
 /// model and only falls back to account-level exhaustion when no model bucket
 /// can be identified.
-pub(crate) fn provider_pool_model_quota_exhausted(
+pub(crate) fn provider_model_quota_exhausted(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
     provider_model_name: &str,
 ) -> Option<bool> {
-    provider_pool_quota_reaches_reserve(key, provider_type, Some(provider_model_name), 0.0)
+    provider_quota_reaches_reserve(key, provider_type, Some(provider_model_name), 0.0)
 }
 
-fn provider_pool_quota_reaches_reserve(
+fn provider_quota_reaches_reserve(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
     provider_model_name: Option<&str>,
     reserve_ratio: f64,
 ) -> Option<bool> {
     let is_codex = provider_type.trim().eq_ignore_ascii_case("codex");
-    let requested = provider_model_name.map(provider_pool_identifier_tokens);
+    let requested = provider_model_name.map(provider_identifier_tokens);
     if reserve_ratio <= 0.0 && requested.as_ref().is_some_and(|tokens| tokens.is_empty()) {
         return None;
     }
@@ -374,30 +366,28 @@ fn provider_pool_quota_reaches_reserve(
     // latter newer than the snapshot; resolving both avoids falling back to an
     // account-wide signal and incorrectly blocking an unrelated model bucket.
     let sources = [
-        provider_pool_member_quota_snapshot(key, provider_type),
-        provider_pool_metadata_bucket(key.upstream_metadata.as_ref(), provider_type),
+        provider_member_quota_snapshot(key, provider_type),
+        provider_metadata_bucket(key.upstream_metadata.as_ref(), provider_type),
     ];
     let mut resolved = None::<(Option<u64>, bool)>;
     let mut resolved_specific_bucket = false;
     for source in sources.into_iter().flatten() {
-        let observed_at = provider_pool_timestamp_unix_secs(source.get("observed_at"))
-            .or_else(|| provider_pool_timestamp_unix_secs(source.get("updated_at")));
+        let observed_at = provider_timestamp_unix_secs(source.get("observed_at"))
+            .or_else(|| provider_timestamp_unix_secs(source.get("updated_at")));
         let account_signal = (is_codex && reserve_ratio <= 0.0)
-            .then(|| provider_pool_codex_account_quota_signal(source, observed_at))
+            .then(|| provider_codex_account_quota_signal(source, observed_at))
             .flatten();
-        let mut windows = provider_pool_collect_quota_windows(source);
+        let mut windows = provider_collect_quota_windows(source);
         if is_codex {
             // Raw refresh metadata can be newer than the materialized windows.
             // Include all four legacy slots before selecting the model bucket.
             for prefix in ["primary", "secondary", "spark_primary", "spark_secondary"] {
                 let Some(used_percent) =
-                    provider_pool_json_f64(source.get(&format!("{prefix}_used_percent")))
+                    provider_json_f64(source.get(&format!("{prefix}_used_percent")))
                 else {
                     continue;
                 };
-                if provider_pool_json_f64(source.get(&format!("{prefix}_window_minutes")))
-                    == Some(0.0)
-                {
+                if provider_json_f64(source.get(&format!("{prefix}_window_minutes"))) == Some(0.0) {
                     continue;
                 }
                 let mut window = Map::from_iter([
@@ -416,9 +406,9 @@ fn provider_pool_quota_reaches_reserve(
                 }
                 windows.push(window);
             }
-            windows.retain(provider_pool_quota_window_has_observation);
+            windows.retain(provider_quota_window_has_observation);
             if let Some(exhausted) = account_signal {
-                if !windows.iter().any(provider_pool_window_is_generic) {
+                if !windows.iter().any(provider_window_is_generic) {
                     // A flags-only quota refresh is still a newer account
                     // observation, but must not override a model-specific bucket.
                     windows.push(Map::from_iter([
@@ -434,22 +424,21 @@ fn provider_pool_quota_reaches_reserve(
         let model_matches = windows
             .iter()
             .filter(|window| {
-                provider_model_name.is_some_and(|model| {
-                    provider_pool_window_explicitly_matches_model(window, model)
-                })
+                provider_model_name
+                    .is_some_and(|model| provider_window_explicitly_matches_model(window, model))
             })
             .collect::<Vec<_>>();
         if !model_matches.is_empty() {
             let exhausted = if reserve_ratio > 0.0 {
                 // Reserving quota protects every applicable rate-limit window,
                 // including short and weekly limits for an explicit model.
-                provider_pool_any_window_exhausted(model_matches, observed_at, reserve_ratio)
+                provider_any_window_exhausted(model_matches, observed_at, reserve_ratio)
             } else {
-                provider_pool_explicit_model_windows_exhausted(model_matches, observed_at)
+                provider_explicit_model_windows_exhausted(model_matches, observed_at)
             };
             if resolved.is_none()
                 || (is_codex && !resolved_specific_bucket)
-                || provider_pool_should_replace_model_quota_resolution(
+                || provider_should_replace_model_quota_resolution(
                     resolved.as_ref().and_then(|(observed_at, _)| *observed_at),
                     observed_at,
                 )
@@ -469,15 +458,15 @@ fn provider_pool_quota_reaches_reserve(
             .filter(|window| {
                 requested
                     .as_ref()
-                    .is_some_and(|tokens| provider_pool_window_family_matches_model(window, tokens))
+                    .is_some_and(|tokens| provider_window_family_matches_model(window, tokens))
             })
             .collect::<Vec<_>>();
         if !family_matches.is_empty() {
             let exhausted =
-                provider_pool_any_window_exhausted(family_matches, observed_at, reserve_ratio);
+                provider_any_window_exhausted(family_matches, observed_at, reserve_ratio);
             if resolved.is_none()
                 || (is_codex && !resolved_specific_bucket)
-                || provider_pool_should_replace_model_quota_resolution(
+                || provider_should_replace_model_quota_resolution(
                     resolved.as_ref().and_then(|(observed_at, _)| *observed_at),
                     observed_at,
                 )
@@ -501,14 +490,14 @@ fn provider_pool_quota_reaches_reserve(
         // accidentally make an unrelated model look schedulable.
         let generic_matches = windows
             .iter()
-            .filter(|window| provider_pool_window_is_generic(window))
+            .filter(|window| provider_window_is_generic(window))
             .collect::<Vec<_>>();
         if !generic_matches.is_empty() {
             let exhausted = account_signal.unwrap_or_else(|| {
-                provider_pool_any_window_exhausted(generic_matches, observed_at, reserve_ratio)
+                provider_any_window_exhausted(generic_matches, observed_at, reserve_ratio)
             });
             if resolved.is_none()
-                || provider_pool_should_replace_model_quota_resolution(
+                || provider_should_replace_model_quota_resolution(
                     resolved.as_ref().and_then(|(observed_at, _)| *observed_at),
                     observed_at,
                 )
@@ -521,15 +510,15 @@ fn provider_pool_quota_reaches_reserve(
     resolved.map(|(_, exhausted)| exhausted)
 }
 
-fn provider_pool_codex_account_quota_signal(
+fn provider_codex_account_quota_signal(
     source: &Map<String, Value>,
     observed_at: Option<u64>,
 ) -> Option<bool> {
-    let allowed = provider_pool_json_bool(source.get("allowed"));
-    let limit_reached = provider_pool_json_bool(source.get("limit_reached"));
+    let allowed = provider_json_bool(source.get("allowed"));
+    let limit_reached = provider_json_bool(source.get("limit_reached"));
     if allowed == Some(false) || limit_reached == Some(true) {
-        let reset_elapsed = provider_pool_current_unix_secs().is_some_and(|now| {
-            provider_pool_reset_deadline_elapsed(source, observed_at, now)
+        let reset_elapsed = provider_current_unix_secs().is_some_and(|now| {
+            provider_reset_deadline_elapsed(source, observed_at, now)
                 || ["primary", "secondary"].into_iter().any(|prefix| {
                     let window = [
                         "reset_at",
@@ -544,7 +533,7 @@ fn provider_pool_codex_account_quota_signal(
                             .map(|value| (field.to_string(), value.clone()))
                     })
                     .collect::<Map<_, _>>();
-                    provider_pool_reset_deadline_elapsed(&window, observed_at, now)
+                    provider_reset_deadline_elapsed(&window, observed_at, now)
                 })
         });
         return (!reset_elapsed).then_some(true);
@@ -552,7 +541,7 @@ fn provider_pool_codex_account_quota_signal(
     (allowed == Some(true) || limit_reached == Some(false)).then_some(false)
 }
 
-fn provider_pool_should_replace_model_quota_resolution(
+fn provider_should_replace_model_quota_resolution(
     previous_observed_at: Option<u64>,
     next_observed_at: Option<u64>,
 ) -> bool {
@@ -567,50 +556,50 @@ fn provider_pool_should_replace_model_quota_resolution(
 }
 
 /// Public adapter-independent model quota lookup used by schedulers that need
-/// to prefilter candidates before constructing provider-pool signals.
-pub fn provider_pool_key_model_quota_exhausted(
+/// to prefilter candidates before constructing provider signals.
+pub fn provider_key_model_quota_exhausted(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
     provider_model_name: &str,
 ) -> Option<bool> {
-    provider_pool_model_quota_exhausted(key, provider_type, provider_model_name)
+    provider_model_quota_exhausted(key, provider_type, provider_model_name)
 }
 
-fn provider_pool_explicit_model_windows_exhausted(
+fn provider_explicit_model_windows_exhausted(
     windows: Vec<&Map<String, Value>>,
     snapshot_observed_at: Option<u64>,
 ) -> bool {
-    let now_unix_secs = provider_pool_current_unix_secs();
+    let now_unix_secs = provider_current_unix_secs();
 
     // Explicit model buckets represent independent windows for one model. The
     // model remains usable while at least one of those windows still has
     // capacity, so exhaustion is reported only when all are exhausted.
     windows.iter().all(|window| {
-        provider_pool_quota_window_is_exhausted(window)
+        provider_quota_window_is_exhausted(window)
             && !now_unix_secs.is_some_and(|now| {
-                provider_pool_reset_deadline_elapsed(window, snapshot_observed_at, now)
+                provider_reset_deadline_elapsed(window, snapshot_observed_at, now)
             })
     })
 }
 
-fn provider_pool_any_window_exhausted(
+fn provider_any_window_exhausted(
     windows: Vec<&Map<String, Value>>,
     snapshot_observed_at: Option<u64>,
     reserve_ratio: f64,
 ) -> bool {
-    let now_unix_secs = provider_pool_current_unix_secs();
+    let now_unix_secs = provider_current_unix_secs();
     windows.iter().any(|window| {
-        provider_pool_quota_window_reaches_reserve(window, reserve_ratio)
+        provider_quota_window_reaches_reserve(window, reserve_ratio)
             && !now_unix_secs.is_some_and(|now| {
-                provider_pool_reset_deadline_elapsed(window, snapshot_observed_at, now)
+                provider_reset_deadline_elapsed(window, snapshot_observed_at, now)
             })
     })
 }
 
-fn provider_pool_quota_window_has_observation(window: &Map<String, Value>) -> bool {
+fn provider_quota_window_has_observation(window: &Map<String, Value>) -> bool {
     ["is_exhausted", "exhausted"]
         .into_iter()
-        .any(|field| provider_pool_json_bool(window.get(field)).is_some())
+        .any(|field| provider_json_bool(window.get(field)).is_some())
         || [
             "used_ratio",
             "usage_ratio",
@@ -620,14 +609,14 @@ fn provider_pool_quota_window_has_observation(window: &Map<String, Value>) -> bo
             "remaining_percent",
         ]
         .into_iter()
-        .any(|field| provider_pool_json_f64(window.get(field)).is_some())
-        || (provider_pool_json_f64(
+        .any(|field| provider_json_f64(window.get(field)).is_some())
+        || (provider_json_f64(
             window
                 .get("remaining")
                 .or_else(|| window.get("remaining_value")),
         )
         .is_some()
-            && provider_pool_json_f64(
+            && provider_json_f64(
                 window
                     .get("limit")
                     .or_else(|| window.get("limit_value"))
@@ -636,21 +625,19 @@ fn provider_pool_quota_window_has_observation(window: &Map<String, Value>) -> bo
             .is_some_and(|limit| limit > 0.0))
 }
 
-pub(crate) fn provider_pool_source_account_quota_exhausted(
-    source: &Map<String, Value>,
-) -> Option<bool> {
-    let windows = provider_pool_collect_quota_windows(source);
+pub(crate) fn provider_source_account_quota_exhausted(source: &Map<String, Value>) -> Option<bool> {
+    let windows = provider_collect_quota_windows(source);
     let account_windows = windows
         .iter()
-        .filter(|window| provider_pool_window_is_generic(window))
-        .filter(|window| provider_pool_quota_window_has_observation(window))
+        .filter(|window| provider_window_is_generic(window))
+        .filter(|window| provider_quota_window_has_observation(window))
         .collect::<Vec<_>>();
     if account_windows.is_empty() {
         return None;
     }
-    let observed_at = provider_pool_timestamp_unix_secs(source.get("observed_at"))
-        .or_else(|| provider_pool_timestamp_unix_secs(source.get("updated_at")));
-    Some(provider_pool_any_window_exhausted(
+    let observed_at = provider_timestamp_unix_secs(source.get("observed_at"))
+        .or_else(|| provider_timestamp_unix_secs(source.get("updated_at")));
+    Some(provider_any_window_exhausted(
         account_windows,
         observed_at,
         0.0,
@@ -659,20 +646,20 @@ pub(crate) fn provider_pool_source_account_quota_exhausted(
 
 /// Whether Codex metadata contains an account quota observation rather than an
 /// identity-only update or an independent model quota bucket.
-pub fn provider_pool_codex_metadata_has_account_quota(source: &Map<String, Value>) -> bool {
+pub fn provider_codex_metadata_has_account_quota(source: &Map<String, Value>) -> bool {
     ["primary_used_percent", "secondary_used_percent"]
         .into_iter()
-        .any(|field| provider_pool_json_f64(source.get(field)).is_some())
-        || provider_pool_source_account_quota_exhausted(source).is_some()
+        .any(|field| provider_json_f64(source.get(field)).is_some())
+        || provider_source_account_quota_exhausted(source).is_some()
         || ["allowed", "limit_reached", "has_credits"]
             .into_iter()
-            .any(|field| provider_pool_json_bool(source.get(field)).is_some())
-        || provider_pool_json_bool(source.get("credits_unlimited")) == Some(true)
+            .any(|field| provider_json_bool(source.get(field)).is_some())
+        || provider_json_bool(source.get("credits_unlimited")) == Some(true)
 }
 
 /// Whether an applicable Codex window has at most 1% remaining. Missing quota
 /// data and windows whose reset has elapsed do not trigger this opt-in guard.
-pub fn provider_pool_key_minimum_quota_reached(
+pub fn provider_key_minimum_quota_reached(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
     provider_model_name: Option<&str>,
@@ -680,38 +667,34 @@ pub fn provider_pool_key_minimum_quota_reached(
     if !provider_type.trim().eq_ignore_ascii_case("codex") {
         return false;
     }
-    provider_pool_quota_reaches_reserve(key, provider_type, provider_model_name, 0.01)
-        .unwrap_or(false)
+    provider_quota_reaches_reserve(key, provider_type, provider_model_name, 0.01).unwrap_or(false)
 }
 
-fn provider_pool_quota_window_reaches_reserve(
-    window: &Map<String, Value>,
-    reserve_ratio: f64,
-) -> bool {
-    if provider_pool_quota_window_is_exhausted(window) {
+fn provider_quota_window_reaches_reserve(window: &Map<String, Value>, reserve_ratio: f64) -> bool {
+    if provider_quota_window_is_exhausted(window) {
         return true;
     }
     if reserve_ratio <= 0.0 {
         return false;
     }
-    let used_ratio = provider_pool_json_f64(window.get("used_ratio"))
-        .or_else(|| provider_pool_json_f64(window.get("usage_ratio")))
-        .or_else(|| provider_pool_json_f64(window.get("used_percent")).map(|value| value / 100.0))
+    let used_ratio = provider_json_f64(window.get("used_ratio"))
+        .or_else(|| provider_json_f64(window.get("usage_ratio")))
+        .or_else(|| provider_json_f64(window.get("used_percent")).map(|value| value / 100.0))
         .or_else(|| {
-            provider_pool_json_f64(window.get("remaining_ratio"))
-                .or_else(|| provider_pool_json_f64(window.get("remaining_fraction")))
+            provider_json_f64(window.get("remaining_ratio"))
+                .or_else(|| provider_json_f64(window.get("remaining_fraction")))
                 .map(|value| 1.0 - value)
         })
         .or_else(|| {
-            provider_pool_json_f64(window.get("remaining_percent")).map(|value| 1.0 - value / 100.0)
+            provider_json_f64(window.get("remaining_percent")).map(|value| 1.0 - value / 100.0)
         })
         .or_else(|| {
-            let remaining = provider_pool_json_f64(
+            let remaining = provider_json_f64(
                 window
                     .get("remaining")
                     .or_else(|| window.get("remaining_value")),
             )?;
-            let limit = provider_pool_json_f64(
+            let limit = provider_json_f64(
                 window
                     .get("limit")
                     .or_else(|| window.get("limit_value"))
@@ -722,8 +705,8 @@ fn provider_pool_quota_window_reaches_reserve(
     used_ratio.is_some_and(|used_ratio| used_ratio >= 1.0 - reserve_ratio)
 }
 
-fn provider_pool_window_is_generic(window: &Map<String, Value>) -> bool {
-    if provider_pool_window_has_explicit_model(window)
+fn provider_window_is_generic(window: &Map<String, Value>) -> bool {
+    if provider_window_has_explicit_model(window)
         || window
             .get("scope")
             .and_then(Value::as_str)
@@ -764,12 +747,12 @@ fn provider_pool_window_is_generic(window: &Map<String, Value>) -> bool {
     .contains(&family.as_str())
 }
 
-fn provider_pool_window_explicitly_matches_model(
+fn provider_window_explicitly_matches_model(
     window: &Map<String, Value>,
     requested_model: &str,
 ) -> bool {
-    let requested = provider_pool_normalize_identifier(requested_model);
-    let requested_tokens = provider_pool_identifier_tokens(requested_model);
+    let requested = provider_normalize_identifier(requested_model);
+    let requested_tokens = provider_identifier_tokens(requested_model);
     if requested.is_empty() {
         return false;
     }
@@ -785,23 +768,21 @@ fn provider_pool_window_explicitly_matches_model(
     .iter()
     .filter_map(|key| window.get(*key))
     .any(|value| match value {
-        Value::String(value) => {
-            provider_pool_identifiers_match(&requested, value, &requested_tokens)
-        }
+        Value::String(value) => provider_identifiers_match(&requested, value, &requested_tokens),
         Value::Array(values) => values
             .iter()
             .filter_map(Value::as_str)
-            .any(|value| provider_pool_identifiers_match(&requested, value, &requested_tokens)),
+            .any(|value| provider_identifiers_match(&requested, value, &requested_tokens)),
         _ => false,
     }) || ["models", "model_ids"]
         .iter()
         .filter_map(|key| window.get(*key).and_then(Value::as_array))
         .flatten()
         .filter_map(Value::as_str)
-        .any(|value| provider_pool_identifiers_match(&requested, value, &requested_tokens))
+        .any(|value| provider_identifiers_match(&requested, value, &requested_tokens))
 }
 
-fn provider_pool_window_family_matches_model(
+fn provider_window_family_matches_model(
     window: &Map<String, Value>,
     requested_tokens: &std::collections::BTreeSet<String>,
 ) -> bool {
@@ -811,8 +792,7 @@ fn provider_pool_window_family_matches_model(
         .map(|scope| scope.trim().to_ascii_lowercase());
     // A model-scoped window without an explicit model must not accidentally
     // match a token from its opaque code.
-    if explicit_scope.as_deref() == Some("model") || provider_pool_window_has_explicit_model(window)
-    {
+    if explicit_scope.as_deref() == Some("model") || provider_window_has_explicit_model(window) {
         return false;
     }
 
@@ -829,7 +809,7 @@ fn provider_pool_window_family_matches_model(
         }
     }
     families.into_iter().any(|family| {
-        let normalized = provider_pool_normalize_identifier(&family);
+        let normalized = provider_normalize_identifier(&family);
         if normalized.is_empty()
             || [
                 "account",
@@ -854,13 +834,13 @@ fn provider_pool_window_family_matches_model(
     })
 }
 
-fn provider_pool_identifiers_match(
+fn provider_identifiers_match(
     requested: &str,
     candidate: &str,
     requested_tokens: &std::collections::BTreeSet<String>,
 ) -> bool {
-    let candidate_tokens = provider_pool_identifier_tokens(candidate);
-    let candidate = provider_pool_normalize_identifier(candidate);
+    let candidate_tokens = provider_identifier_tokens(candidate);
+    let candidate = provider_normalize_identifier(candidate);
     if candidate.is_empty() {
         return false;
     }
@@ -868,7 +848,7 @@ fn provider_pool_identifiers_match(
         || candidate_tokens
             .iter()
             .any(|token| {
-                requested_tokens.contains(token) && provider_pool_is_specific_model_token(token)
+                requested_tokens.contains(token) && provider_is_specific_model_token(token)
             })
         // Handle compact upstream identifiers such as `spark` embedded in a
         // provider model name (`vendor-codex-spark`) while avoiding accidental
@@ -878,7 +858,7 @@ fn provider_pool_identifiers_match(
             && (requested.contains(&candidate) || candidate.contains(requested)))
 }
 
-fn provider_pool_is_specific_model_token(token: &str) -> bool {
+fn provider_is_specific_model_token(token: &str) -> bool {
     token.len() >= 4
         && !token.chars().all(|character| character.is_ascii_digit())
         && ![
@@ -907,7 +887,7 @@ fn provider_pool_is_specific_model_token(token: &str) -> bool {
         .contains(&token)
 }
 
-fn provider_pool_window_has_explicit_model(window: &Map<String, Value>) -> bool {
+fn provider_window_has_explicit_model(window: &Map<String, Value>) -> bool {
     [
         "model",
         "model_name",
@@ -928,7 +908,7 @@ fn provider_pool_window_has_explicit_model(window: &Map<String, Value>) -> bool 
     })
 }
 
-fn provider_pool_normalize_identifier(value: &str) -> String {
+fn provider_normalize_identifier(value: &str) -> String {
     value
         .trim()
         .to_ascii_lowercase()
@@ -937,7 +917,7 @@ fn provider_pool_normalize_identifier(value: &str) -> String {
         .collect()
 }
 
-fn provider_pool_identifier_tokens(value: &str) -> std::collections::BTreeSet<String> {
+fn provider_identifier_tokens(value: &str) -> std::collections::BTreeSet<String> {
     value
         .split(|character: char| !character.is_ascii_alphanumeric())
         .map(|token| token.trim().to_ascii_lowercase())
@@ -951,7 +931,7 @@ fn provider_pool_identifier_tokens(value: &str) -> std::collections::BTreeSet<St
 /// key retained as the model identity.  Keeping this normalization here means
 /// provider adapters do not need to grow model-specific quota code whenever an
 /// upstream introduces another independent bucket.
-fn provider_pool_collect_quota_windows(source: &Map<String, Value>) -> Vec<Map<String, Value>> {
+fn provider_collect_quota_windows(source: &Map<String, Value>) -> Vec<Map<String, Value>> {
     let mut windows = Vec::new();
     for key in ["windows", "additional_quota_windows"] {
         if let Some(values) = source.get(key).and_then(Value::as_array) {
@@ -982,23 +962,23 @@ fn provider_pool_collect_quota_windows(source: &Map<String, Value>) -> Vec<Map<S
     windows
 }
 
-pub fn provider_pool_quota_snapshot_updated_at(
+pub fn provider_quota_snapshot_updated_at(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
 ) -> Option<u64> {
-    let quota_snapshot = provider_pool_member_quota_snapshot(key, provider_type)?;
-    provider_pool_timestamp_unix_secs(quota_snapshot.get("updated_at"))
+    let quota_snapshot = provider_member_quota_snapshot(key, provider_type)?;
+    provider_timestamp_unix_secs(quota_snapshot.get("updated_at"))
 }
 
-pub fn provider_pool_quota_metadata_updated_at(
+pub fn provider_quota_metadata_updated_at(
     upstream_metadata: Option<&Value>,
     provider_type: &str,
 ) -> Option<u64> {
-    let bucket = provider_pool_metadata_bucket(upstream_metadata, provider_type)?;
-    provider_pool_timestamp_unix_secs(bucket.get("updated_at"))
+    let bucket = provider_metadata_bucket(upstream_metadata, provider_type)?;
+    provider_timestamp_unix_secs(bucket.get("updated_at"))
 }
 
-pub fn provider_pool_key_scheduling_label(
+pub fn provider_key_scheduling_label(
     is_active: bool,
     cooldown_reason: Option<&str>,
     cooldown_ttl_seconds: Option<u64>,
@@ -1041,7 +1021,7 @@ pub fn provider_pool_key_scheduling_label(
     )
 }
 
-pub(crate) fn provider_pool_metadata_bucket<'a>(
+pub(crate) fn provider_metadata_bucket<'a>(
     upstream_metadata: Option<&'a Value>,
     provider_type: &str,
 ) -> Option<&'a Map<String, Value>> {
@@ -1051,7 +1031,7 @@ pub(crate) fn provider_pool_metadata_bucket<'a>(
         .and_then(Value::as_object)
 }
 
-pub(crate) fn provider_pool_json_bool(value: Option<&Value>) -> Option<bool> {
+pub(crate) fn provider_json_bool(value: Option<&Value>) -> Option<bool> {
     match value {
         Some(Value::Bool(value)) => Some(*value),
         Some(Value::String(value)) => match value.trim().to_ascii_lowercase().as_str() {
@@ -1063,7 +1043,7 @@ pub(crate) fn provider_pool_json_bool(value: Option<&Value>) -> Option<bool> {
     }
 }
 
-pub(crate) fn provider_pool_json_f64(value: Option<&Value>) -> Option<f64> {
+pub(crate) fn provider_json_f64(value: Option<&Value>) -> Option<f64> {
     match value {
         Some(Value::Number(number)) => number.as_f64(),
         Some(Value::String(value)) => value.trim().parse::<f64>().ok(),
@@ -1072,8 +1052,8 @@ pub(crate) fn provider_pool_json_f64(value: Option<&Value>) -> Option<f64> {
     .filter(|value| value.is_finite())
 }
 
-pub(crate) fn provider_pool_timestamp_unix_secs(value: Option<&Value>) -> Option<u64> {
-    let mut timestamp = match provider_pool_json_f64(value) {
+pub(crate) fn provider_timestamp_unix_secs(value: Option<&Value>) -> Option<u64> {
+    let mut timestamp = match provider_json_f64(value) {
         Some(timestamp) => timestamp,
         None => {
             return chrono::DateTime::parse_from_rfc3339(value?.as_str()?.trim())
@@ -1092,27 +1072,27 @@ pub(crate) fn provider_pool_timestamp_unix_secs(value: Option<&Value>) -> Option
     Some(timestamp as u64)
 }
 
-pub(crate) fn provider_pool_current_unix_secs() -> Option<u64> {
+pub(crate) fn provider_current_unix_secs() -> Option<u64> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
         .map(|duration| duration.as_secs())
 }
 
-fn provider_pool_reset_deadline_unix_secs(
+fn provider_reset_deadline_unix_secs(
     item: &Map<String, Value>,
     fallback_observed_at: Option<u64>,
 ) -> Option<u64> {
-    provider_pool_timestamp_unix_secs(item.get("reset_at"))
-        .or_else(|| provider_pool_timestamp_unix_secs(item.get("next_reset_at")))
+    provider_timestamp_unix_secs(item.get("reset_at"))
+        .or_else(|| provider_timestamp_unix_secs(item.get("next_reset_at")))
         .or_else(|| {
-            let reset_seconds = provider_pool_json_f64(item.get("reset_seconds"))
-                .or_else(|| provider_pool_json_f64(item.get("reset_after_seconds")))?;
+            let reset_seconds = provider_json_f64(item.get("reset_seconds"))
+                .or_else(|| provider_json_f64(item.get("reset_after_seconds")))?;
             if reset_seconds < 0.0 {
                 return None;
             }
-            let base = provider_pool_timestamp_unix_secs(item.get("observed_at"))
-                .or_else(|| provider_pool_timestamp_unix_secs(item.get("updated_at")))
+            let base = provider_timestamp_unix_secs(item.get("observed_at"))
+                .or_else(|| provider_timestamp_unix_secs(item.get("updated_at")))
                 .or(fallback_observed_at)?;
             Some(base.saturating_add(reset_seconds.ceil() as u64))
         })
@@ -1125,20 +1105,20 @@ fn provider_pool_reset_deadline_unix_secs(
 /// fallback) observation time. Scheduling ignores exhausted windows once this is
 /// true; read paths can reuse the same predicate so the displayed quota matches
 /// the scheduling decision after a reset.
-pub fn provider_pool_reset_deadline_elapsed(
+pub fn provider_reset_deadline_elapsed(
     item: &Map<String, Value>,
     fallback_observed_at: Option<u64>,
     now_unix_secs: u64,
 ) -> bool {
-    provider_pool_reset_deadline_unix_secs(item, fallback_observed_at)
+    provider_reset_deadline_unix_secs(item, fallback_observed_at)
         .is_some_and(|reset_at| reset_at <= now_unix_secs)
 }
 
-fn provider_pool_quota_window_is_exhausted(window: &Map<String, Value>) -> bool {
-    provider_pool_json_bool(window.get("is_exhausted"))
-        .or_else(|| provider_pool_json_bool(window.get("exhausted")))
+fn provider_quota_window_is_exhausted(window: &Map<String, Value>) -> bool {
+    provider_json_bool(window.get("is_exhausted"))
+        .or_else(|| provider_json_bool(window.get("exhausted")))
         .or_else(|| {
-            provider_pool_json_f64(
+            provider_json_f64(
                 window
                     .get("used_ratio")
                     .or_else(|| window.get("usage_ratio")),
@@ -1146,26 +1126,24 @@ fn provider_pool_quota_window_is_exhausted(window: &Map<String, Value>) -> bool 
             .map(|value| value >= 1.0 - 1e-6)
         })
         .or_else(|| {
-            provider_pool_json_f64(window.get("used_percent")).map(|value| value >= 100.0 - 1e-6)
+            provider_json_f64(window.get("used_percent")).map(|value| value >= 100.0 - 1e-6)
         })
         .or_else(|| {
-            provider_pool_json_f64(
+            provider_json_f64(
                 window
                     .get("remaining_ratio")
                     .or_else(|| window.get("remaining_fraction")),
             )
             .map(|value| value <= 1e-6)
         })
+        .or_else(|| provider_json_f64(window.get("remaining_percent")).map(|value| value <= 1e-6))
         .or_else(|| {
-            provider_pool_json_f64(window.get("remaining_percent")).map(|value| value <= 1e-6)
-        })
-        .or_else(|| {
-            let remaining = provider_pool_json_f64(
+            let remaining = provider_json_f64(
                 window
                     .get("remaining")
                     .or_else(|| window.get("remaining_value")),
             )?;
-            let limit = provider_pool_json_f64(
+            let limit = provider_json_f64(
                 window
                     .get("limit")
                     .or_else(|| window.get("limit_value"))
@@ -1176,15 +1154,15 @@ fn provider_pool_quota_window_is_exhausted(window: &Map<String, Value>) -> bool 
         .unwrap_or(false)
 }
 
-fn provider_pool_window_is_model_scoped(window: &Map<String, Value>) -> bool {
+fn provider_window_is_model_scoped(window: &Map<String, Value>) -> bool {
     window
         .get("scope")
         .and_then(Value::as_str)
         .is_some_and(|scope| scope.trim().eq_ignore_ascii_case("model"))
-        || provider_pool_window_has_explicit_model(window)
+        || provider_window_has_explicit_model(window)
 }
 
-fn provider_pool_quota_snapshot_matches_provider(
+fn provider_quota_snapshot_matches_provider(
     quota_snapshot: &Map<String, Value>,
     provider_type: &str,
 ) -> bool {
@@ -1197,7 +1175,7 @@ fn provider_pool_quota_snapshot_matches_provider(
     {
         Some(provider_type) => provider_type.eq_ignore_ascii_case(&normalized_provider_type),
         None => {
-            provider_pool_json_bool(quota_snapshot.get("exhausted")) == Some(true)
+            provider_json_bool(quota_snapshot.get("exhausted")) == Some(true)
                 || quota_snapshot
                     .get("code")
                     .and_then(Value::as_str)
@@ -1238,7 +1216,7 @@ fn provider_pool_quota_snapshot_matches_provider(
     }
 }
 
-pub(crate) fn provider_pool_quota_snapshot_exhausted_decision(
+pub(crate) fn provider_quota_snapshot_exhausted_decision(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
 ) -> Option<bool> {
@@ -1248,24 +1226,23 @@ pub(crate) fn provider_pool_quota_snapshot_exhausted_decision(
         .and_then(Value::as_object)
         .and_then(|snapshot| snapshot.get("quota"))
         .and_then(Value::as_object)?;
-    if !provider_pool_quota_snapshot_matches_provider(quota_snapshot, provider_type) {
+    if !provider_quota_snapshot_matches_provider(quota_snapshot, provider_type) {
         return None;
     }
-    let exhausted = provider_pool_json_bool(quota_snapshot.get("exhausted"))?;
+    let exhausted = provider_json_bool(quota_snapshot.get("exhausted"))?;
     if exhausted {
-        let now_unix_secs = provider_pool_current_unix_secs();
-        let snapshot_observed_at =
-            provider_pool_timestamp_unix_secs(quota_snapshot.get("observed_at"))
-                .or_else(|| provider_pool_timestamp_unix_secs(quota_snapshot.get("updated_at")));
+        let now_unix_secs = provider_current_unix_secs();
+        let snapshot_observed_at = provider_timestamp_unix_secs(quota_snapshot.get("observed_at"))
+            .or_else(|| provider_timestamp_unix_secs(quota_snapshot.get("updated_at")));
 
-        let materialized_windows = provider_pool_collect_quota_windows(quota_snapshot);
+        let materialized_windows = provider_collect_quota_windows(quota_snapshot);
         if !materialized_windows.is_empty() {
             // Model-scoped windows are evaluated only when the request model
             // is known.  They must not turn the account-level fallback into
             // an exhausted state for unrelated models.
             let account_scoped_windows = materialized_windows
                 .iter()
-                .filter(|window| !provider_pool_window_is_model_scoped(window))
+                .filter(|window| !provider_window_is_model_scoped(window))
                 .collect::<Vec<_>>();
             // A snapshot containing only model-scoped buckets has no
             // account-wide signal to apply when the caller did not provide a
@@ -1280,14 +1257,14 @@ pub(crate) fn provider_pool_quota_snapshot_exhausted_decision(
             let mut windows_max_ratio = None::<f64>;
 
             for window in windows.iter() {
-                if let Some(ratio) = provider_pool_json_f64(window.get("used_ratio")) {
+                if let Some(ratio) = provider_json_f64(window.get("used_ratio")) {
                     windows_max_ratio =
                         Some(windows_max_ratio.map_or(ratio, |current| current.max(ratio)));
                 }
-                if provider_pool_quota_window_is_exhausted(window) {
+                if provider_quota_window_is_exhausted(window) {
                     saw_exhausted_window = true;
                     let reset_elapsed = now_unix_secs.is_some_and(|now| {
-                        provider_pool_reset_deadline_elapsed(window, snapshot_observed_at, now)
+                        provider_reset_deadline_elapsed(window, snapshot_observed_at, now)
                     });
                     if !reset_elapsed {
                         saw_active_exhausted_window = true;
@@ -1302,7 +1279,7 @@ pub(crate) fn provider_pool_quota_snapshot_exhausted_decision(
                 return Some(false);
             }
         } else if now_unix_secs.is_some_and(|now| {
-            provider_pool_reset_deadline_elapsed(quota_snapshot, snapshot_observed_at, now)
+            provider_reset_deadline_elapsed(quota_snapshot, snapshot_observed_at, now)
         }) {
             return Some(false);
         }
@@ -1310,25 +1287,25 @@ pub(crate) fn provider_pool_quota_snapshot_exhausted_decision(
     Some(exhausted)
 }
 
-pub fn provider_pool_quota_usage_ratio(key: &StoredProviderCatalogKey) -> Option<f64> {
+pub fn provider_quota_usage_ratio(key: &StoredProviderCatalogKey) -> Option<f64> {
     key.status_snapshot
         .as_ref()
         .and_then(Value::as_object)
         .and_then(|snapshot| snapshot.get("quota"))
         .and_then(Value::as_object)
-        .and_then(|quota| provider_pool_json_f64(quota.get("usage_ratio")))
+        .and_then(|quota| provider_json_f64(quota.get("usage_ratio")))
 }
 
-pub fn provider_pool_quota_reset_seconds(key: &StoredProviderCatalogKey) -> Option<f64> {
+pub fn provider_quota_reset_seconds(key: &StoredProviderCatalogKey) -> Option<f64> {
     key.status_snapshot
         .as_ref()
         .and_then(Value::as_object)
         .and_then(|snapshot| snapshot.get("quota"))
         .and_then(Value::as_object)
-        .and_then(|quota| provider_pool_json_f64(quota.get("reset_seconds")))
+        .and_then(|quota| provider_json_f64(quota.get("reset_seconds")))
 }
 
-pub fn provider_pool_account_blocked(key: &StoredProviderCatalogKey) -> bool {
+pub fn provider_account_blocked(key: &StoredProviderCatalogKey) -> bool {
     key.oauth_invalid_reason.as_deref().is_some_and(|reason| {
         let normalized = reason.trim().to_ascii_lowercase();
         !normalized.is_empty()
@@ -1353,10 +1330,9 @@ pub fn provider_pool_account_blocked(key: &StoredProviderCatalogKey) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        kiro_quota_exhausted_from_bucket, provider_pool_key_account_quota_exhausted,
-        provider_pool_key_minimum_quota_reached, provider_pool_key_model_quota_exhausted,
-        provider_pool_key_quota_exhausted, xai_quota_exhausted_from_bucket,
-        ProviderPoolQuotaProfile,
+        kiro_quota_exhausted_from_bucket, provider_key_account_quota_exhausted,
+        provider_key_minimum_quota_reached, provider_key_model_quota_exhausted,
+        provider_key_quota_exhausted, xai_quota_exhausted_from_bucket, ProviderQuotaProfile,
     };
     use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
     use serde_json::{json, Map, Value};
@@ -1382,16 +1358,16 @@ mod tests {
     #[test]
     fn provider_profiles_split_known_families_from_the_default_rule() {
         assert_eq!(
-            ProviderPoolQuotaProfile::from_provider_type(" Codex "),
-            ProviderPoolQuotaProfile::Codex
+            ProviderQuotaProfile::from_provider_type(" Codex "),
+            ProviderQuotaProfile::Codex
         );
         assert_eq!(
-            ProviderPoolQuotaProfile::from_provider_type("kiro"),
-            ProviderPoolQuotaProfile::Kiro
+            ProviderQuotaProfile::from_provider_type("kiro"),
+            ProviderQuotaProfile::Kiro
         );
         assert_eq!(
-            ProviderPoolQuotaProfile::from_provider_type("xai"),
-            ProviderPoolQuotaProfile::Xai
+            ProviderQuotaProfile::from_provider_type("xai"),
+            ProviderQuotaProfile::Xai
         );
     }
 
@@ -1403,11 +1379,11 @@ mod tests {
         assert!(kiro_quota_exhausted_from_bucket(&bucket(json!({
             "usage_percentage": 100.0
         }))));
-        assert!(provider_pool_key_account_quota_exhausted(
+        assert!(provider_key_account_quota_exhausted(
             &sample_key(Some(json!({ "kiro": { "usage_percentage": 100.0 } }))),
             "kiro",
         ));
-        assert!(!provider_pool_key_account_quota_exhausted(
+        assert!(!provider_key_account_quota_exhausted(
             &sample_key(Some(json!({ "kiro": { "usage_percentage": 46.0 } }))),
             "kiro",
         ));
@@ -1455,13 +1431,13 @@ mod tests {
             }
         }));
 
-        assert!(provider_pool_key_account_quota_exhausted(&key, "codex"));
-        assert!(provider_pool_key_quota_exhausted(&key, "codex", None));
+        assert!(provider_key_account_quota_exhausted(&key, "codex"));
+        assert!(provider_key_quota_exhausted(&key, "codex", None));
         assert_eq!(
-            provider_pool_key_model_quota_exhausted(&key, "codex", "gpt-5.4"),
+            provider_key_model_quota_exhausted(&key, "codex", "gpt-5.4"),
             Some(true)
         );
-        assert!(!provider_pool_key_minimum_quota_reached(
+        assert!(!provider_key_minimum_quota_reached(
             &sample_key(None),
             "kiro",
             None

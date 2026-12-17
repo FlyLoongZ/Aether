@@ -416,17 +416,6 @@ fn default_notification_items() -> Vec<ImportantNotificationItemConfig> {
             user_email_enabled: false,
         },
         ImportantNotificationItemConfig {
-            key: "provider_pool_abnormal".to_string(),
-            enabled: true,
-            channel: None,
-            title_template: Some("号池异常：{provider_name}".to_string()),
-            markdown_template: Some(
-                "号池 `{provider_name}` 出现异常，请检查服务状态。".to_string(),
-            ),
-            text_template: Some("号池 {provider_name} 出现异常，请检查服务状态。".to_string()),
-            user_email_enabled: false,
-        },
-        ImportantNotificationItemConfig {
             key: "user_balance_low".to_string(),
             enabled: true,
             channel: Some(ImportantNotificationChannelFilter::Email),
@@ -848,7 +837,7 @@ mod tests {
         let items = parse_notification_items(Some(&json!([
             {
                 "key": "provider_quota_alert",
-                "name": "号池额度不足",
+                "name": "额度不足",
                 "title_template": "额度提醒：{provider_name}",
                 "markdown_template": "{body}\n剩余：{total_available}",
                 "text_template": "{text_body}\n剩余：{total_available}"

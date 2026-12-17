@@ -22,49 +22,49 @@ use uuid::Uuid;
 
 use crate::execution_activity::{ExecutionActivity, ExecutionActivityGuard};
 
-const PROVIDER_POOL_IN_FLIGHT_TOKENS_PREFIX: &str = "ap:provider_pool:in_flight";
+const PROVIDER_IN_FLIGHT_TOKENS_PREFIX: &str = "ap:provider:in_flight";
 const PROVIDER_KEY_CONCURRENCY_GATE: &str = "provider_key";
-const PROVIDER_POOL_DEMAND_SNAPSHOT_PREFIX: &str = "ap:provider_pool:demand";
-const PROVIDER_POOL_BURST_PENDING_PREFIX: &str = "ap:quota_probe:burst_pending";
-const PROVIDER_POOL_IN_FLIGHT_TOKEN_TTL_MS: u64 = 120_000;
-const PROVIDER_POOL_IN_FLIGHT_RENEW_MS: u64 = 30_000;
-const PROVIDER_POOL_IN_FLIGHT_ACQUIRE_TIMEOUT_ENV: &str =
-    "AETHER_GATEWAY_PROVIDER_POOL_IN_FLIGHT_ACQUIRE_TIMEOUT_MS";
-const PROVIDER_POOL_IN_FLIGHT_MODE_ENV: &str = "AETHER_GATEWAY_PROVIDER_POOL_IN_FLIGHT_MODE";
-const DEFAULT_PROVIDER_POOL_IN_FLIGHT_ACQUIRE_TIMEOUT_MS: u64 = 10;
-const PROVIDER_POOL_DEMAND_SNAPSHOT_TTL_SECONDS: u64 = 6 * 60 * 60;
-const PROVIDER_POOL_DEMAND_ALPHA: f64 = 0.2;
-const PROVIDER_POOL_DEMAND_HEADROOM: f64 = 1.2;
-const PROVIDER_POOL_DEMAND_FLOOR: usize = 2;
+const PROVIDER_DEMAND_SNAPSHOT_PREFIX: &str = "ap:provider:demand";
+const PROVIDER_BURST_PENDING_PREFIX: &str = "ap:quota_probe:burst_pending";
+const PROVIDER_IN_FLIGHT_TOKEN_TTL_MS: u64 = 120_000;
+const PROVIDER_IN_FLIGHT_RENEW_MS: u64 = 30_000;
+const PROVIDER_IN_FLIGHT_ACQUIRE_TIMEOUT_ENV: &str =
+    "AETHER_GATEWAY_PROVIDER_IN_FLIGHT_ACQUIRE_TIMEOUT_MS";
+const PROVIDER_IN_FLIGHT_MODE_ENV: &str = "AETHER_GATEWAY_PROVIDER_IN_FLIGHT_MODE";
+const DEFAULT_PROVIDER_IN_FLIGHT_ACQUIRE_TIMEOUT_MS: u64 = 10;
+const PROVIDER_DEMAND_SNAPSHOT_TTL_SECONDS: u64 = 6 * 60 * 60;
+const PROVIDER_DEMAND_ALPHA: f64 = 0.2;
+const PROVIDER_DEMAND_HEADROOM: f64 = 1.2;
+const PROVIDER_DEMAND_FLOOR: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ProviderPoolInFlightMode {
+enum ProviderInFlightMode {
     Local,
     Runtime,
     Off,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct ProviderPoolDemandSnapshot {
+pub struct ProviderDemandSnapshot {
     pub in_flight: usize,
     pub ema_in_flight: f64,
     pub desired_hot: usize,
     pub sampled_at_unix_ms: u64,
 }
 
-pub struct ProviderPoolInFlightGuard {
-    kind: ProviderPoolInFlightGuardKind,
+pub struct ProviderInFlightGuard {
+    kind: ProviderInFlightGuardKind,
     provider_key_permit: Option<RuntimeSemaphorePermit>,
     observed_activity: Option<ExecutionActivityGuard>,
     released: bool,
 }
 
-pub enum ProviderPoolInFlightAdmission {
-    Acquired(Option<ProviderPoolInFlightGuard>),
+pub enum ProviderInFlightAdmission {
+    Acquired(Option<ProviderInFlightGuard>),
     Saturated { limit: usize },
 }
 
-enum ProviderPoolInFlightGuardKind {
+enum ProviderInFlightGuardKind {
     Disabled,
     Local {
         provider_id: String,
@@ -79,11 +79,11 @@ enum ProviderPoolInFlightGuardKind {
     },
 }
 
-impl ProviderPoolInFlightGuard {
+impl ProviderInFlightGuard {
     fn observe_execution(guard: Option<Self>, activity: ExecutionActivityGuard) -> Self {
         // Observability remains active when provider demand tracking is disabled.
         let mut guard = guard.unwrap_or(Self {
-            kind: ProviderPoolInFlightGuardKind::Disabled,
+            kind: ProviderInFlightGuardKind::Disabled,
             provider_key_permit: None,
             observed_activity: None,
             released: false,
@@ -103,17 +103,17 @@ impl ProviderPoolInFlightGuard {
             return;
         }
         match &mut self.kind {
-            ProviderPoolInFlightGuardKind::Disabled => {
+            ProviderInFlightGuardKind::Disabled => {
                 self.released = true;
             }
-            ProviderPoolInFlightGuardKind::Local {
+            ProviderInFlightGuardKind::Local {
                 provider_id,
                 counter,
             } => {
                 self.released = true;
                 decrement_local_provider_in_flight(provider_id, counter);
             }
-            ProviderPoolInFlightGuardKind::Runtime {
+            ProviderInFlightGuardKind::Runtime {
                 runtime,
                 tokens_key,
                 token,
@@ -132,7 +132,7 @@ impl ProviderPoolInFlightGuard {
                     Err(err) => {
                         debug!(
                             error = ?err,
-                            "gateway provider pool demand: failed to release in-flight token; scheduling drop fallback"
+                            "gateway provider admission: failed to release in-flight token; scheduling drop fallback"
                         );
                     }
                 }
@@ -143,7 +143,7 @@ impl ProviderPoolInFlightGuard {
                 if let Err(err) = provider_key_permit.release().await {
                     debug!(
                         error = ?err,
-                        "gateway provider pool demand: failed to release provider key permit; scheduling drop fallback"
+                        "gateway provider admission: failed to release provider key permit; scheduling drop fallback"
                     );
                 }
             }
@@ -151,19 +151,19 @@ impl ProviderPoolInFlightGuard {
     }
 }
 
-impl Drop for ProviderPoolInFlightGuard {
+impl Drop for ProviderInFlightGuard {
     fn drop(&mut self) {
         if self.released {
             return;
         }
         self.released = true;
         match &mut self.kind {
-            ProviderPoolInFlightGuardKind::Disabled => {}
-            ProviderPoolInFlightGuardKind::Local {
+            ProviderInFlightGuardKind::Disabled => {}
+            ProviderInFlightGuardKind::Local {
                 provider_id,
                 counter,
             } => decrement_local_provider_in_flight(provider_id, counter),
-            ProviderPoolInFlightGuardKind::Runtime {
+            ProviderInFlightGuardKind::Runtime {
                 runtime,
                 tokens_key,
                 token,
@@ -183,7 +183,7 @@ impl Drop for ProviderPoolInFlightGuard {
                         if let Err(err) = runtime.score_remove(&tokens_key, &token).await {
                             debug!(
                                 error = ?err,
-                                "gateway provider pool demand: failed to release dropped in-flight token"
+                                "gateway provider admission: failed to release dropped in-flight token"
                             );
                         }
                     });
@@ -202,7 +202,7 @@ fn current_unix_ms() -> u64 {
 }
 
 fn in_flight_tokens_key(provider_id: &str) -> String {
-    format!("{PROVIDER_POOL_IN_FLIGHT_TOKENS_PREFIX}:{provider_id}")
+    format!("{PROVIDER_IN_FLIGHT_TOKENS_PREFIX}:{provider_id}")
 }
 
 fn local_provider_in_flight_counts() -> &'static DashMap<String, Arc<AtomicUsize>> {
@@ -246,11 +246,11 @@ fn local_provider_live_in_flight_count(provider_id: &str) -> usize {
 }
 
 fn demand_snapshot_key(provider_id: &str) -> String {
-    format!("{PROVIDER_POOL_DEMAND_SNAPSHOT_PREFIX}:{provider_id}")
+    format!("{PROVIDER_DEMAND_SNAPSHOT_PREFIX}:{provider_id}")
 }
 
-pub fn provider_pool_burst_pending_key(provider_id: &str) -> String {
-    format!("{PROVIDER_POOL_BURST_PENDING_PREFIX}:{provider_id}")
+pub fn provider_burst_pending_key(provider_id: &str) -> String {
+    format!("{PROVIDER_BURST_PENDING_PREFIX}:{provider_id}")
 }
 
 fn build_in_flight_token(request_id: &str, candidate_id: Option<&str>, key_id: &str) -> String {
@@ -270,36 +270,32 @@ fn build_in_flight_token(request_id: &str, candidate_id: Option<&str>, key_id: &
 }
 
 fn token_expiry_score(now_ms: u64) -> f64 {
-    now_ms.saturating_add(PROVIDER_POOL_IN_FLIGHT_TOKEN_TTL_MS) as f64
+    now_ms.saturating_add(PROVIDER_IN_FLIGHT_TOKEN_TTL_MS) as f64
 }
 
-fn provider_pool_in_flight_acquire_timeout() -> Duration {
+fn provider_in_flight_acquire_timeout() -> Duration {
     static TIMEOUT: OnceLock<Duration> = OnceLock::new();
     *TIMEOUT.get_or_init(|| {
-        let millis = std::env::var(PROVIDER_POOL_IN_FLIGHT_ACQUIRE_TIMEOUT_ENV)
+        let millis = std::env::var(PROVIDER_IN_FLIGHT_ACQUIRE_TIMEOUT_ENV)
             .ok()
             .and_then(|value| value.trim().parse::<u64>().ok())
-            .unwrap_or(DEFAULT_PROVIDER_POOL_IN_FLIGHT_ACQUIRE_TIMEOUT_MS);
+            .unwrap_or(DEFAULT_PROVIDER_IN_FLIGHT_ACQUIRE_TIMEOUT_MS);
         Duration::from_millis(millis)
     })
 }
 
-fn provider_pool_in_flight_mode() -> ProviderPoolInFlightMode {
-    static MODE: OnceLock<ProviderPoolInFlightMode> = OnceLock::new();
+fn provider_in_flight_mode() -> ProviderInFlightMode {
+    static MODE: OnceLock<ProviderInFlightMode> = OnceLock::new();
     *MODE.get_or_init(|| {
-        parse_provider_pool_in_flight_mode(
-            std::env::var(PROVIDER_POOL_IN_FLIGHT_MODE_ENV)
-                .ok()
-                .as_deref(),
-        )
+        parse_provider_in_flight_mode(std::env::var(PROVIDER_IN_FLIGHT_MODE_ENV).ok().as_deref())
     })
 }
 
-fn parse_provider_pool_in_flight_mode(value: Option<&str>) -> ProviderPoolInFlightMode {
+fn parse_provider_in_flight_mode(value: Option<&str>) -> ProviderInFlightMode {
     match value.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
-        Some("runtime") => ProviderPoolInFlightMode::Runtime,
-        Some("off" | "none" | "false" | "0" | "disabled") => ProviderPoolInFlightMode::Off,
-        _ => ProviderPoolInFlightMode::Local,
+        Some("runtime") => ProviderInFlightMode::Runtime,
+        Some("off" | "none" | "false" | "0" | "disabled") => ProviderInFlightMode::Off,
+        _ => ProviderInFlightMode::Local,
     }
 }
 
@@ -311,7 +307,7 @@ fn spawn_in_flight_renewal(
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut interval =
-            tokio::time::interval(Duration::from_millis(PROVIDER_POOL_IN_FLIGHT_RENEW_MS));
+            tokio::time::interval(Duration::from_millis(PROVIDER_IN_FLIGHT_RENEW_MS));
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             interval.tick().await;
@@ -324,7 +320,7 @@ fn spawn_in_flight_renewal(
             {
                 debug!(
                     error = ?err,
-                    "gateway provider pool demand: failed to renew in-flight token"
+                    "gateway provider admission: failed to renew in-flight token"
                 );
             }
         }
@@ -332,14 +328,14 @@ fn spawn_in_flight_renewal(
 }
 
 #[cfg(test)]
-pub async fn acquire_provider_pool_in_flight_guard(
+pub async fn acquire_provider_in_flight_guard(
     runtime: Arc<RuntimeState>,
     provider_id: &str,
     request_id: &str,
     candidate_id: Option<&str>,
     key_id: &str,
-) -> Option<ProviderPoolInFlightGuard> {
-    acquire_provider_pool_in_flight_guard_with_key_limit(
+) -> Option<ProviderInFlightGuard> {
+    acquire_provider_in_flight_guard_with_key_limit(
         runtime,
         provider_id,
         request_id,
@@ -352,14 +348,14 @@ pub async fn acquire_provider_pool_in_flight_guard(
     .flatten()
 }
 
-pub async fn acquire_provider_pool_in_flight_guard_with_key_limit(
+pub async fn acquire_provider_in_flight_guard_with_key_limit(
     runtime: Arc<RuntimeState>,
     provider_id: &str,
     request_id: &str,
     candidate_id: Option<&str>,
     key_id: &str,
     concurrent_limit: Option<usize>,
-) -> Result<Option<ProviderPoolInFlightGuard>, RuntimeSemaphoreError> {
+) -> Result<Option<ProviderInFlightGuard>, RuntimeSemaphoreError> {
     let provider_key_permit = match concurrent_limit.filter(|limit| *limit > 0) {
         Some(limit) => Some(
             runtime
@@ -377,8 +373,8 @@ pub async fn acquire_provider_pool_in_flight_guard_with_key_limit(
     let provider_id = provider_id.trim();
     if provider_id.is_empty() {
         return Ok(
-            provider_key_permit.map(|provider_key_permit| ProviderPoolInFlightGuard {
-                kind: ProviderPoolInFlightGuardKind::Disabled,
+            provider_key_permit.map(|provider_key_permit| ProviderInFlightGuard {
+                kind: ProviderInFlightGuardKind::Disabled,
                 provider_key_permit: Some(provider_key_permit),
                 observed_activity: None,
                 released: false,
@@ -386,21 +382,21 @@ pub async fn acquire_provider_pool_in_flight_guard_with_key_limit(
         );
     }
 
-    match provider_pool_in_flight_mode() {
-        ProviderPoolInFlightMode::Off => {
+    match provider_in_flight_mode() {
+        ProviderInFlightMode::Off => {
             return Ok(
-                provider_key_permit.map(|provider_key_permit| ProviderPoolInFlightGuard {
-                    kind: ProviderPoolInFlightGuardKind::Disabled,
+                provider_key_permit.map(|provider_key_permit| ProviderInFlightGuard {
+                    kind: ProviderInFlightGuardKind::Disabled,
                     provider_key_permit: Some(provider_key_permit),
                     observed_activity: None,
                     released: false,
                 }),
             );
         }
-        ProviderPoolInFlightMode::Local => {
+        ProviderInFlightMode::Local => {
             let counter = increment_local_provider_in_flight(provider_id);
-            return Ok(Some(ProviderPoolInFlightGuard {
-                kind: ProviderPoolInFlightGuardKind::Local {
+            return Ok(Some(ProviderInFlightGuard {
+                kind: ProviderInFlightGuardKind::Local {
                     provider_id: provider_id.to_string(),
                     counter,
                 },
@@ -409,10 +405,10 @@ pub async fn acquire_provider_pool_in_flight_guard_with_key_limit(
                 released: false,
             }));
         }
-        ProviderPoolInFlightMode::Runtime if runtime.is_memory() => {
+        ProviderInFlightMode::Runtime if runtime.is_memory() => {
             let counter = increment_local_provider_in_flight(provider_id);
-            return Ok(Some(ProviderPoolInFlightGuard {
-                kind: ProviderPoolInFlightGuardKind::Local {
+            return Ok(Some(ProviderInFlightGuard {
+                kind: ProviderInFlightGuardKind::Local {
                     provider_id: provider_id.to_string(),
                     counter,
                 },
@@ -421,13 +417,13 @@ pub async fn acquire_provider_pool_in_flight_guard_with_key_limit(
                 released: false,
             }));
         }
-        ProviderPoolInFlightMode::Runtime => {}
+        ProviderInFlightMode::Runtime => {}
     }
 
     let tokens_key = in_flight_tokens_key(provider_id);
     let token = build_in_flight_token(request_id, candidate_id, key_id);
     match tokio::time::timeout(
-        provider_pool_in_flight_acquire_timeout(),
+        provider_in_flight_acquire_timeout(),
         runtime.score_set(&tokens_key, &token, token_expiry_score(current_unix_ms())),
     )
     .await
@@ -437,11 +433,11 @@ pub async fn acquire_provider_pool_in_flight_guard_with_key_limit(
             debug!(
                 provider_id,
                 error = ?err,
-                "gateway provider pool demand: failed to acquire in-flight token"
+                "gateway provider admission: failed to acquire in-flight token"
             );
             return Ok(
-                provider_key_permit.map(|provider_key_permit| ProviderPoolInFlightGuard {
-                    kind: ProviderPoolInFlightGuardKind::Disabled,
+                provider_key_permit.map(|provider_key_permit| ProviderInFlightGuard {
+                    kind: ProviderInFlightGuardKind::Disabled,
                     provider_key_permit: Some(provider_key_permit),
                     observed_activity: None,
                     released: false,
@@ -451,12 +447,12 @@ pub async fn acquire_provider_pool_in_flight_guard_with_key_limit(
         Err(_) => {
             debug!(
                 provider_id,
-                timeout_ms = provider_pool_in_flight_acquire_timeout().as_millis() as u64,
-                "gateway provider pool demand: skipped in-flight token after acquire timeout"
+                timeout_ms = provider_in_flight_acquire_timeout().as_millis() as u64,
+                "gateway provider admission: skipped in-flight token after acquire timeout"
             );
             return Ok(
-                provider_key_permit.map(|provider_key_permit| ProviderPoolInFlightGuard {
-                    kind: ProviderPoolInFlightGuardKind::Disabled,
+                provider_key_permit.map(|provider_key_permit| ProviderInFlightGuard {
+                    kind: ProviderInFlightGuardKind::Disabled,
                     provider_key_permit: Some(provider_key_permit),
                     observed_activity: None,
                     released: false,
@@ -473,8 +469,8 @@ pub async fn acquire_provider_pool_in_flight_guard_with_key_limit(
         stop_renewal.clone(),
     );
 
-    Ok(Some(ProviderPoolInFlightGuard {
-        kind: ProviderPoolInFlightGuardKind::Runtime {
+    Ok(Some(ProviderInFlightGuard {
+        kind: ProviderInFlightGuardKind::Runtime {
             runtime,
             tokens_key,
             token,
@@ -492,16 +488,16 @@ pub async fn acquire_provider_pool_in_flight_guard_with_key_limit(
 ///
 /// `concurrent_limit` is the per-key concurrency limit resolved by the caller
 /// from its provider catalog; `None` disables the key-scoped gate.
-pub async fn acquire_provider_pool_execution_guard(
+pub async fn acquire_provider_execution_guard(
     runtime: Arc<RuntimeState>,
     execution_activity: Arc<ExecutionActivity>,
     plan: &ExecutionPlan,
     concurrent_limit: Option<usize>,
     report_context: Option<&serde_json::Value>,
-) -> Result<ProviderPoolInFlightAdmission, RuntimeSemaphoreError> {
+) -> Result<ProviderInFlightAdmission, RuntimeSemaphoreError> {
     let admission =
-        acquire_provider_pool_execution_guard_unobserved(runtime, plan, concurrent_limit).await?;
-    let ProviderPoolInFlightAdmission::Acquired(guard) = admission else {
+        acquire_provider_execution_guard_unobserved(runtime, plan, concurrent_limit).await?;
+    let ProviderInFlightAdmission::Acquired(guard) = admission else {
         return Ok(admission);
     };
     let requested_model = report_context
@@ -514,8 +510,8 @@ pub async fn acquire_provider_pool_execution_guard(
         plan.provider_name.as_deref(),
         requested_model,
     );
-    Ok(ProviderPoolInFlightAdmission::Acquired(Some(
-        ProviderPoolInFlightGuard::observe_execution(guard, activity),
+    Ok(ProviderInFlightAdmission::Acquired(Some(
+        ProviderInFlightGuard::observe_execution(guard, activity),
     )))
 }
 
@@ -536,12 +532,12 @@ fn execution_observation_request_id<'a>(
 
 /// Long-lived audio/live sockets use the same capacity permits, but are not
 /// individual requests and must not contribute to per-request RPM/concurrency.
-pub async fn acquire_provider_pool_execution_guard_unobserved(
+pub async fn acquire_provider_execution_guard_unobserved(
     runtime: Arc<RuntimeState>,
     plan: &ExecutionPlan,
     concurrent_limit: Option<usize>,
-) -> Result<ProviderPoolInFlightAdmission, RuntimeSemaphoreError> {
-    match acquire_provider_pool_in_flight_guard_with_key_limit(
+) -> Result<ProviderInFlightAdmission, RuntimeSemaphoreError> {
+    match acquire_provider_in_flight_guard_with_key_limit(
         runtime,
         &plan.provider_id,
         &plan.request_id,
@@ -551,29 +547,26 @@ pub async fn acquire_provider_pool_execution_guard_unobserved(
     )
     .await
     {
-        Ok(guard) => Ok(ProviderPoolInFlightAdmission::Acquired(guard)),
+        Ok(guard) => Ok(ProviderInFlightAdmission::Acquired(guard)),
         Err(RuntimeSemaphoreError::Saturated { limit, .. }) => {
-            Ok(ProviderPoolInFlightAdmission::Saturated { limit })
+            Ok(ProviderInFlightAdmission::Saturated { limit })
         }
         Err(error) => Err(error),
     }
 }
 
-pub async fn provider_pool_live_in_flight_count(
-    runtime: &RuntimeState,
-    provider_id: &str,
-) -> usize {
+pub async fn provider_live_in_flight_count(runtime: &RuntimeState, provider_id: &str) -> usize {
     let provider_id = provider_id.trim();
     if provider_id.is_empty() {
         return 0;
     }
-    match provider_pool_in_flight_mode() {
-        ProviderPoolInFlightMode::Off => return 0,
-        ProviderPoolInFlightMode::Local => return local_provider_live_in_flight_count(provider_id),
-        ProviderPoolInFlightMode::Runtime if runtime.is_memory() => {
+    match provider_in_flight_mode() {
+        ProviderInFlightMode::Off => return 0,
+        ProviderInFlightMode::Local => return local_provider_live_in_flight_count(provider_id),
+        ProviderInFlightMode::Runtime if runtime.is_memory() => {
             return local_provider_live_in_flight_count(provider_id);
         }
-        ProviderPoolInFlightMode::Runtime => {}
+        ProviderInFlightMode::Runtime => {}
     }
     let key = in_flight_tokens_key(provider_id);
     let now_ms = current_unix_ms() as f64;
@@ -581,24 +574,24 @@ pub async fn provider_pool_live_in_flight_count(
         debug!(
             provider_id,
             error = ?err,
-            "gateway provider pool demand: failed to prune expired in-flight tokens"
+            "gateway provider admission: failed to prune expired in-flight tokens"
         );
     }
     runtime.score_len(&key).await.unwrap_or(0)
 }
 
-pub async fn provider_pool_burst_pending(runtime: &RuntimeState, provider_id: &str) -> bool {
+pub async fn provider_burst_pending(runtime: &RuntimeState, provider_id: &str) -> bool {
     let provider_id = provider_id.trim();
     if provider_id.is_empty() {
         return false;
     }
     runtime
-        .kv_exists(&provider_pool_burst_pending_key(provider_id))
+        .kv_exists(&provider_burst_pending_key(provider_id))
         .await
         .unwrap_or(false)
 }
 
-pub fn provider_pool_desired_hot(
+pub fn provider_desired_hot(
     in_flight: usize,
     ema_in_flight: f64,
     total_active_keys: usize,
@@ -612,12 +605,12 @@ pub fn provider_pool_desired_hot(
         .max(in_flight as f64)
         .max(0.0)
         .min(usize::MAX as f64);
-    let desired = (signal * PROVIDER_POOL_DEMAND_HEADROOM).ceil() as usize;
-    desired.max(PROVIDER_POOL_DEMAND_FLOOR.min(cap)).min(cap)
+    let desired = (signal * PROVIDER_DEMAND_HEADROOM).ceil() as usize;
+    desired.max(PROVIDER_DEMAND_FLOOR.min(cap)).min(cap)
 }
 
-fn parse_stored_demand_snapshot(raw: Option<String>) -> Option<ProviderPoolDemandSnapshot> {
-    let mut snapshot: ProviderPoolDemandSnapshot = serde_json::from_str(&raw?).ok()?;
+fn parse_stored_demand_snapshot(raw: Option<String>) -> Option<ProviderDemandSnapshot> {
+    let mut snapshot: ProviderDemandSnapshot = serde_json::from_str(&raw?).ok()?;
     if !snapshot.ema_in_flight.is_finite() || snapshot.ema_in_flight < 0.0 {
         snapshot.ema_in_flight = 0.0;
     }
@@ -627,7 +620,7 @@ fn parse_stored_demand_snapshot(raw: Option<String>) -> Option<ProviderPoolDeman
 async fn stored_demand_snapshot(
     runtime: &RuntimeState,
     provider_id: &str,
-) -> Option<ProviderPoolDemandSnapshot> {
+) -> Option<ProviderDemandSnapshot> {
     runtime
         .kv_get(&demand_snapshot_key(provider_id))
         .await
@@ -635,22 +628,22 @@ async fn stored_demand_snapshot(
         .and_then(parse_stored_demand_snapshot)
 }
 
-pub async fn read_provider_pool_demand_snapshot(
+pub async fn read_provider_admission_snapshot(
     runtime: &RuntimeState,
     provider_id: &str,
     total_active_keys: usize,
     max_keys_per_provider: usize,
-) -> ProviderPoolDemandSnapshot {
-    let in_flight = provider_pool_live_in_flight_count(runtime, provider_id).await;
+) -> ProviderDemandSnapshot {
+    let in_flight = provider_live_in_flight_count(runtime, provider_id).await;
     let stored = stored_demand_snapshot(runtime, provider_id).await;
     let ema_in_flight = stored
         .as_ref()
         .map(|snapshot| snapshot.ema_in_flight)
         .unwrap_or(in_flight as f64);
-    ProviderPoolDemandSnapshot {
+    ProviderDemandSnapshot {
         in_flight,
         ema_in_flight,
-        desired_hot: provider_pool_desired_hot(
+        desired_hot: provider_desired_hot(
             in_flight,
             ema_in_flight,
             total_active_keys,
@@ -662,13 +655,13 @@ pub async fn read_provider_pool_demand_snapshot(
     }
 }
 
-pub async fn sample_provider_pool_demand(
+pub async fn sample_provider_admission(
     runtime: &RuntimeState,
     provider_id: &str,
     total_active_keys: usize,
     max_keys_per_provider: usize,
-) -> ProviderPoolDemandSnapshot {
-    let in_flight = provider_pool_live_in_flight_count(runtime, provider_id).await;
+) -> ProviderDemandSnapshot {
+    let in_flight = provider_live_in_flight_count(runtime, provider_id).await;
     let previous = stored_demand_snapshot(runtime, provider_id).await;
     let previous_ema = previous
         .as_ref()
@@ -676,18 +669,18 @@ pub async fn sample_provider_pool_demand(
         .unwrap_or(in_flight as f64);
     let ema_in_flight = if previous.is_some() {
         previous_ema.mul_add(
-            1.0 - PROVIDER_POOL_DEMAND_ALPHA,
-            in_flight as f64 * PROVIDER_POOL_DEMAND_ALPHA,
+            1.0 - PROVIDER_DEMAND_ALPHA,
+            in_flight as f64 * PROVIDER_DEMAND_ALPHA,
         )
     } else {
         in_flight as f64
     }
     .max(0.0);
     let sampled_at_unix_ms = current_unix_ms();
-    let snapshot = ProviderPoolDemandSnapshot {
+    let snapshot = ProviderDemandSnapshot {
         in_flight,
         ema_in_flight,
-        desired_hot: provider_pool_desired_hot(
+        desired_hot: provider_desired_hot(
             in_flight,
             ema_in_flight,
             total_active_keys,
@@ -701,16 +694,14 @@ pub async fn sample_provider_pool_demand(
             .kv_set(
                 &demand_snapshot_key(provider_id),
                 serialized,
-                Some(Duration::from_secs(
-                    PROVIDER_POOL_DEMAND_SNAPSHOT_TTL_SECONDS,
-                )),
+                Some(Duration::from_secs(PROVIDER_DEMAND_SNAPSHOT_TTL_SECONDS)),
             )
             .await
         {
             debug!(
                 provider_id,
                 error = ?err,
-                "gateway provider pool demand: failed to persist demand snapshot"
+                "gateway provider admission: failed to persist demand snapshot"
             );
         }
     }
@@ -724,26 +715,26 @@ mod tests {
     use aether_runtime_state::{MemoryRuntimeStateConfig, RuntimeState};
 
     #[test]
-    fn provider_pool_in_flight_mode_defaults_local_and_allows_runtime_or_off() {
+    fn provider_in_flight_mode_defaults_local_and_allows_runtime_or_off() {
         assert_eq!(
-            parse_provider_pool_in_flight_mode(None),
-            ProviderPoolInFlightMode::Local
+            parse_provider_in_flight_mode(None),
+            ProviderInFlightMode::Local
         );
         assert_eq!(
-            parse_provider_pool_in_flight_mode(Some("")),
-            ProviderPoolInFlightMode::Local
+            parse_provider_in_flight_mode(Some("")),
+            ProviderInFlightMode::Local
         );
         assert_eq!(
-            parse_provider_pool_in_flight_mode(Some("runtime")),
-            ProviderPoolInFlightMode::Runtime
+            parse_provider_in_flight_mode(Some("runtime")),
+            ProviderInFlightMode::Runtime
         );
         assert_eq!(
-            parse_provider_pool_in_flight_mode(Some("off")),
-            ProviderPoolInFlightMode::Off
+            parse_provider_in_flight_mode(Some("off")),
+            ProviderInFlightMode::Off
         );
         assert_eq!(
-            parse_provider_pool_in_flight_mode(Some("0")),
-            ProviderPoolInFlightMode::Off
+            parse_provider_in_flight_mode(Some("0")),
+            ProviderInFlightMode::Off
         );
     }
 
@@ -751,7 +742,7 @@ mod tests {
     async fn in_flight_guard_tracks_and_releases_provider_tokens() {
         let runtime = Arc::new(RuntimeState::memory(MemoryRuntimeStateConfig::default()));
         let provider_id = "provider-guard-release";
-        let guard = acquire_provider_pool_in_flight_guard(
+        let guard = acquire_provider_in_flight_guard(
             runtime.clone(),
             provider_id,
             "request-1",
@@ -762,14 +753,14 @@ mod tests {
         .expect("guard should be acquired");
 
         assert_eq!(
-            provider_pool_live_in_flight_count(runtime.as_ref(), provider_id).await,
+            provider_live_in_flight_count(runtime.as_ref(), provider_id).await,
             1
         );
 
         guard.release().await;
 
         assert_eq!(
-            provider_pool_live_in_flight_count(runtime.as_ref(), provider_id).await,
+            provider_live_in_flight_count(runtime.as_ref(), provider_id).await,
             0
         );
     }
@@ -777,7 +768,7 @@ mod tests {
     #[tokio::test]
     async fn provider_key_limit_rejects_concurrent_guard_until_release() {
         let runtime = Arc::new(RuntimeState::memory(MemoryRuntimeStateConfig::default()));
-        let first = acquire_provider_pool_in_flight_guard_with_key_limit(
+        let first = acquire_provider_in_flight_guard_with_key_limit(
             runtime.clone(),
             "provider-limit",
             "request-1",
@@ -789,7 +780,7 @@ mod tests {
         .expect("first admission should resolve")
         .expect("first guard should be acquired");
 
-        let second = acquire_provider_pool_in_flight_guard_with_key_limit(
+        let second = acquire_provider_in_flight_guard_with_key_limit(
             runtime.clone(),
             "provider-limit",
             "request-2",
@@ -804,7 +795,7 @@ mod tests {
         ));
 
         first.release().await;
-        let replacement = acquire_provider_pool_in_flight_guard_with_key_limit(
+        let replacement = acquire_provider_in_flight_guard_with_key_limit(
             runtime,
             "provider-limit",
             "request-3",
@@ -847,7 +838,7 @@ mod tests {
         let activity = Arc::new(ExecutionActivity::default());
         // Pool mode Off (without a key limit) returns None. Execution admission
         // still attaches the independent observation to a disabled wrapper.
-        let mut guard = ProviderPoolInFlightGuard::observe_execution(
+        let mut guard = ProviderInFlightGuard::observe_execution(
             None,
             activity.begin(
                 "request-1",
@@ -868,7 +859,7 @@ mod tests {
         assert!(guard.observed_activity.is_none());
         drop(guard);
 
-        let guard = ProviderPoolInFlightGuard::observe_execution(
+        let guard = ProviderInFlightGuard::observe_execution(
             None,
             activity.begin(
                 "request-2",
@@ -889,7 +880,7 @@ mod tests {
         let runtime = Arc::new(RuntimeState::memory(MemoryRuntimeStateConfig::default()));
         let activity = Arc::new(ExecutionActivity::default());
         let provider_id = "provider-observed-release";
-        let pool_guard = acquire_provider_pool_in_flight_guard(
+        let pool_guard = acquire_provider_in_flight_guard(
             runtime.clone(),
             provider_id,
             "request-1",
@@ -898,12 +889,12 @@ mod tests {
         )
         .await
         .expect("pool guard should be acquired");
-        let guard = ProviderPoolInFlightGuard::observe_execution(
+        let guard = ProviderInFlightGuard::observe_execution(
             Some(pool_guard),
             activity.begin("request-1", provider_id, Some("Provider"), None),
         );
         assert_eq!(
-            provider_pool_live_in_flight_count(runtime.as_ref(), provider_id).await,
+            provider_live_in_flight_count(runtime.as_ref(), provider_id).await,
             1
         );
         assert_eq!(
@@ -912,7 +903,7 @@ mod tests {
         );
         guard.release().await;
         assert_eq!(
-            provider_pool_live_in_flight_count(runtime.as_ref(), provider_id).await,
+            provider_live_in_flight_count(runtime.as_ref(), provider_id).await,
             0
         );
         assert_eq!(
@@ -927,7 +918,7 @@ mod tests {
         let provider_id = "provider-demand-snapshot";
         let mut guards = Vec::new();
         for idx in 0..10 {
-            let guard = acquire_provider_pool_in_flight_guard(
+            let guard = acquire_provider_in_flight_guard(
                 Arc::new(runtime.clone()),
                 provider_id,
                 "request-1",
@@ -939,20 +930,20 @@ mod tests {
             guards.push(guard);
         }
 
-        let high = sample_provider_pool_demand(&runtime, provider_id, 100, 50).await;
+        let high = sample_provider_admission(&runtime, provider_id, 100, 50).await;
         assert_eq!(high.in_flight, 10);
         assert_eq!(high.desired_hot, 12);
 
         drop(guards);
-        let low = sample_provider_pool_demand(&runtime, provider_id, 100, 50).await;
+        let low = sample_provider_admission(&runtime, provider_id, 100, 50).await;
         assert_eq!(low.in_flight, 0);
         assert!(low.ema_in_flight > 0.0);
-        assert!(low.desired_hot >= PROVIDER_POOL_DEMAND_FLOOR);
+        assert!(low.desired_hot >= PROVIDER_DEMAND_FLOOR);
         assert!(low.desired_hot < high.desired_hot);
     }
 
     #[test]
     fn desired_hot_without_provider_limit_is_capped_by_active_keys() {
-        assert_eq!(provider_pool_desired_hot(100, 100.0, 37, usize::MAX), 37);
+        assert_eq!(provider_desired_hot(100, 100.0, 37, usize::MAX), 37);
     }
 }

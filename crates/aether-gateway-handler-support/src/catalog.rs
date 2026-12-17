@@ -1,7 +1,7 @@
 //! The admin-facing projection of one stored provider catalog key.
 //!
 //! A key row is mostly derived state shared by the admin provider list, the
-//! pool selection payloads and the import/export snapshots. Everything here is a
+//! key projection payloads and the import/export snapshots. Everything here is a
 //! pure function of the stored row, an injected `now` and, for the masking entry
 //! points, one opened credential from `open_provider_catalog_credential`.
 //!
@@ -19,7 +19,7 @@ use aether_domain_values::provider::redaction::{
     admin_provider_upstream_metadata_safe_json, admin_secret_safe_json, admin_secret_safe_proxy,
 };
 use aether_domain_values::provider::status as admin_provider_status_pure;
-use aether_provider_pool::provider_pool_codex_metadata_has_account_quota;
+use aether_provider_runtime::provider_codex_metadata_has_account_quota;
 use aether_scheduler_core::provider_key_circuit_payload_is_active_open_at;
 use aether_system_config::{
     open_provider_catalog_credential, ProviderCatalogCredentialField, SecretKeyRing,
@@ -1639,7 +1639,7 @@ fn codex_upstream_metadata_is_at_least_as_fresh(
     };
     // Identity, reset-credit, and model-only updates do not replace the
     // account's quota observation, even when their timestamp is newer.
-    if !provider_pool_codex_metadata_has_account_quota(metadata) {
+    if !provider_codex_metadata_has_account_quota(metadata) {
         return false;
     }
     let Some(metadata_updated_at) = provider_quota_timestamp_unix_secs(metadata.get("observed_at"))
@@ -1656,7 +1656,7 @@ fn codex_upstream_metadata_is_at_least_as_fresh(
 }
 
 /// 读取状态快照时，把已越过重置时间的配额窗口按“已重置”口径归一化。
-/// 调度侧（`provider_pool_reset_deadline_elapsed`）与额度文本早已这样判定。
+/// 调度侧（`provider_reset_deadline_elapsed`）与额度文本早已这样判定。
 /// 读取层若沿用存量快照，倒计时归零后仍会显示旧的剩余百分比。
 /// 比例、数值与窗口级耗尽标记一并恢复为“已重置”。
 fn normalize_expired_quota_windows(snapshot: &mut serde_json::Map<String, Value>) {
@@ -1679,7 +1679,7 @@ fn normalize_expired_quota_windows(snapshot: &mut serde_json::Map<String, Value>
         if window.get("window_minutes").and_then(Value::as_u64) == Some(0) {
             continue;
         }
-        if !aether_provider_pool::provider_pool_reset_deadline_elapsed(
+        if !aether_provider_runtime::provider_reset_deadline_elapsed(
             window,
             fallback_observed_at,
             now_unix_secs,
@@ -1772,7 +1772,7 @@ pub fn provider_key_status_snapshot_payload(
     // the quota snapshot just backfilled from upstream metadata.
     let mut quota_key = key.clone();
     quota_key.status_snapshot = Some(payload);
-    if !aether_provider_pool::provider_pool_key_account_quota_exhausted(&quota_key, provider_type) {
+    if !aether_provider_runtime::provider_key_account_quota_exhausted(&quota_key, provider_type) {
         if let Some(quota) = snapshot.get_mut("quota").and_then(Value::as_object_mut) {
             quota.insert("exhausted".to_string(), json!(false));
             if quota.get("code").and_then(Value::as_str) == Some("exhausted") {

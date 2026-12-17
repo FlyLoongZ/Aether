@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Admin provider handler family: shared admin-provider vocabulary, provider CRUD and provider-model routes, provider query probes, summary views and key-pool runtime, extracted from the gateway"
+description = "Admin provider handler family: shared admin-provider vocabulary, provider CRUD and provider-model routes, provider query probes and summary views, extracted from the gateway"
 publish = false
 
 [dependencies]
@@ -23,8 +23,8 @@ aether-system-config.workspace = true
 aether-data-contracts.workspace = true
 # `responses_websocket_enabled`, which the summary view renders as one boolean.
 aether-dispatch-core.workspace = true
-# The provider-key projection and the catalog auth-config parser the pool
-# scheduler and the summary view read.
+# The provider-key projection and the catalog auth-config parser the summary
+# view reads.
 aether-gateway-handler-support.workspace = true
 # `max_internal_buffered_body_bytes`, the ceiling the model-test response
 # reader buffers to; `decode_response_body_bytes_with_limit` and
@@ -39,14 +39,14 @@ aether-oauth.workspace = true
 aether-gateway-control.workspace = true
 aether-gateway-execution.workspace = true
 async-trait.workspace = true
-aether-provider-pool.workspace = true
-aether-provider-pool-policy.workspace = true
+aether-provider-runtime.workspace = true
+aether-provider-policy.workspace = true
 aether-provider-transport.workspace = true
 # `provider_key_circuit_payload_is_active_open_at` and
 # `request_candidate_instant`: the two scheduler-core readings the model-test
 # candidate ordering and the candidate-trace writer need.
 aether-scheduler-core.workspace = true
-# `RuntimeState` and its lock/lease handle: the key-pool runtime lives in it.
+# `RuntimeState` and its lock/lease handle.
 aether-runtime-state.workspace = true
 # `GatewaySyncReportRequest`, the body the model-test finalize passes back into
 # the process. The report shape is defined above the gateway binary.

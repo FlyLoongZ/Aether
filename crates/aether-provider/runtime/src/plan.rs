@@ -11,7 +11,7 @@ pub fn derive_plan_tier(
             .encrypted_auth_config
             .as_deref()
             .is_some_and(|value| !value.trim().is_empty());
-    if !provider_pool_auth_managed(key, provider_type, has_auth_config) {
+    if !provider_auth_managed(key, provider_type, has_auth_config) {
         return None;
     }
 
@@ -92,7 +92,7 @@ pub fn normalize_provider_plan_tier(value: &str, provider_type: &str) -> Option<
     (!normalized.is_empty()).then_some(normalized)
 }
 
-fn provider_pool_auth_managed(
+fn provider_auth_managed(
     key: &StoredProviderCatalogKey,
     provider_type: &str,
     has_auth_config: bool,

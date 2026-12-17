@@ -1,4 +1,4 @@
-use super::dispatch::refresh_provider_pool_quota_locally;
+use super::dispatch::refresh_provider_quota_locally;
 use super::shared::provider_quota_refresh_endpoint_for_provider;
 use super::shared::provider_type_supports_quota_refresh;
 use crate::host::ProviderHost;
@@ -177,7 +177,7 @@ pub async fn refresh_provider_oauth_account_state_after_update<H: ProviderHost +
         return Ok((false, None));
     }
 
-    let payload = refresh_provider_pool_quota_locally(
+    let payload = refresh_provider_quota_locally(
         state,
         provider,
         &endpoint,

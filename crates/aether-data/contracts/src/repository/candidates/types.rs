@@ -1063,13 +1063,6 @@ fn sanitize_candidate_extra_data_object(
     {
         sanitized.insert("image_progress".to_string(), progress);
     }
-    if let Some(exhaustion) = object
-        .get("pool_group_exhaustion")
-        .and_then(sanitize_candidate_pool_group_exhaustion)
-    {
-        sanitized.insert("pool_group_exhaustion".to_string(), exhaustion);
-    }
-
     sanitized
 }
 
@@ -1818,45 +1811,6 @@ fn sanitize_candidate_image_client_event(value: &str) -> Option<&'static str> {
     }
 }
 
-fn sanitize_candidate_pool_group_exhaustion(
-    value: &serde_json::Value,
-) -> Option<serde_json::Value> {
-    let object = value.as_object()?;
-    let mut exhaustion = serde_json::Map::new();
-    for field in ["scanned_keys", "budget_scanned_keys"] {
-        insert_candidate_u64(object, &mut exhaustion, field);
-    }
-
-    let mut sanitized_counts = serde_json::Map::new();
-    if let Some(counts) = object
-        .get("skip_reason_counts")
-        .and_then(serde_json::Value::as_object)
-    {
-        for (reason, count) in counts {
-            let Some(count) = count.as_u64() else {
-                continue;
-            };
-            let Some(reason) = sanitize_request_candidate_skip_reason(Some(reason.clone())) else {
-                continue;
-            };
-            let combined = sanitized_counts
-                .get(&reason)
-                .and_then(serde_json::Value::as_u64)
-                .unwrap_or_default()
-                .saturating_add(count);
-            sanitized_counts.insert(reason, serde_json::Value::Number(combined.into()));
-        }
-    }
-    if !sanitized_counts.is_empty() {
-        exhaustion.insert(
-            "skip_reason_counts".to_string(),
-            serde_json::Value::Object(sanitized_counts),
-        );
-    }
-
-    (!exhaustion.is_empty()).then_some(serde_json::Value::Object(exhaustion))
-}
-
 #[async_trait]
 pub trait RequestCandidateWriteRepository: Send + Sync {
     async fn upsert(
@@ -2244,15 +2198,6 @@ mod tests {
                     "last_downstream_heartbeat_at_unix_ms": 1_700_000_000_200_u64,
                     "downstream_heartbeat_interval_ms": 1_000,
                     "message": "secret"
-                },
-                "pool_group_exhaustion": {
-                    "scanned_keys": 3,
-                    "budget_scanned_keys": 2,
-                    "skip_reason_counts": {
-                        "pool_cooldown": 2,
-                        "secret reason": 1
-                    },
-                    "message": "secret"
                 }
             })),
             required_capabilities: Some(json!({
@@ -2363,16 +2308,6 @@ mod tests {
             1_000
         );
         assert!(extra["image_progress"].get("message").is_none());
-        assert_eq!(extra["pool_group_exhaustion"]["scanned_keys"], 3);
-        assert_eq!(
-            extra["pool_group_exhaustion"]["skip_reason_counts"]["pool_cooldown"],
-            2
-        );
-        assert_eq!(
-            extra["pool_group_exhaustion"]["skip_reason_counts"]["unclassified_skip"],
-            1
-        );
-        assert!(extra["pool_group_exhaustion"].get("message").is_none());
         assert_eq!(
             record.required_capabilities,
             Some(json!({

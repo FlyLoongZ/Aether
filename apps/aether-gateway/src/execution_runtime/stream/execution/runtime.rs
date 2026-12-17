@@ -37,7 +37,7 @@ use super::execute_stream_from_frame_stream_with_retry_scope;
 use super::{maybe_build_stream_transport_error_stop_response, stream_elapsed_ms_since};
 #[cfg(test)]
 use crate::api::response::{attach_control_metadata_headers, build_client_response_from_parts};
-use crate::provider_pool_demand::ProviderPoolInFlightGuard;
+use crate::provider_admission::ProviderInFlightGuard;
 #[cfg(test)]
 use crate::request_candidate_runtime::record_local_request_candidate_status;
 use crate::{AppState, GatewayError};
@@ -60,7 +60,7 @@ pub(crate) struct StreamRemoteRequest<'a> {
     pub(crate) stream_started_at: Instant,
     pub(crate) stage_trace: &'a mut RequestStageTrace,
     pub(crate) lifecycle_pending_recorded: &'a mut bool,
-    pub(crate) provider_pool_in_flight_guard: &'a mut Option<ProviderPoolInFlightGuard>,
+    pub(crate) provider_in_flight_guard: &'a mut Option<ProviderInFlightGuard>,
     pub(crate) retry_scope_out: Option<&'a mut aether_ai_serving::AiAttemptRetryScope>,
     pub(crate) retry_fallback_out: Option<&'a mut Option<Response<Body>>>,
 }
@@ -169,7 +169,7 @@ impl StreamRemoteExecutionRuntime for ClosureStreamExecutionRuntime {
             stream_started_at,
             stage_trace,
             lifecycle_pending_recorded,
-            provider_pool_in_flight_guard,
+            provider_in_flight_guard,
             mut retry_scope_out,
             mut retry_fallback_out,
         } = request;
@@ -186,7 +186,7 @@ impl StreamRemoteExecutionRuntime for ClosureStreamExecutionRuntime {
             stream_started_at,
             stage_trace: &mut *stage_trace,
             lifecycle_pending_recorded: &mut *lifecycle_pending_recorded,
-            provider_pool_in_flight_guard: &mut *provider_pool_in_flight_guard,
+            provider_in_flight_guard: &mut *provider_in_flight_guard,
             retry_scope_out: retry_scope_out.as_deref_mut(),
             retry_fallback_out: retry_fallback_out.as_deref_mut(),
         })?;
@@ -221,7 +221,7 @@ impl StreamRemoteExecutionRuntime for ClosureStreamExecutionRuntime {
                 *lifecycle_pending_recorded,
                 frame_stream,
                 false,
-                provider_pool_in_flight_guard.take(),
+                provider_in_flight_guard.take(),
                 retry_scope_out,
                 retry_fallback_out,
                 None,
@@ -266,7 +266,7 @@ impl StreamRemoteExecutionRuntime for MockRouterStreamRemoteExecutionRuntime {
             stream_started_at,
             stage_trace,
             lifecycle_pending_recorded,
-            provider_pool_in_flight_guard,
+            provider_in_flight_guard,
             retry_scope_out,
             retry_fallback_out,
         } = request;
@@ -403,7 +403,7 @@ impl StreamRemoteExecutionRuntime for MockRouterStreamRemoteExecutionRuntime {
                     *lifecycle_pending_recorded,
                     frame_stream,
                     false,
-                    provider_pool_in_flight_guard.take(),
+                    provider_in_flight_guard.take(),
                     retry_scope_out,
                     retry_fallback_out,
                     Some(remote_fallback_observation),

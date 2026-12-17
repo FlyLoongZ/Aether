@@ -1436,7 +1436,7 @@ impl ProviderHost for AppState {
     ) -> impl Future<Output = Result<Option<Vec<StoredProviderCatalogKey>>, ContractError>> + Send + 'a
     {
         // Seals every row, writes the batch, drops the nine routing caches and
-        // prunes the pool scores of the keys that went inactive.
+        // prunes the routing caches of the keys that went inactive.
         async move {
             AppState::update_provider_catalog_keys(self, keys)
                 .await

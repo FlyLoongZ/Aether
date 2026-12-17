@@ -510,16 +510,16 @@ pub trait ProviderHost: AdminHostCore {
         update: &'a ProviderCatalogKeyAdminCasUpdate,
     ) -> impl Future<Output = Result<bool, ContractError>> + Send + 'a;
 
-    /// Delete one key, its pool-score member, and the routing caches.
+    /// Delete one key and the routing caches.
     ///
-    /// Three steps in one: a key that is gone must not keep contributing a pool score, so
-    /// "delete" here can never be just the row.
+    /// `"delete"` here can never be just the row: a key that is gone must also drop the
+    /// caches that still name it.
     fn delete_provider_catalog_key<'a>(
         &'a self,
         key_id: &'a str,
     ) -> impl Future<Output = Result<bool, ContractError>> + Send + 'a;
 
-    /// CAS-delete a key's OAuth credential, then its pool-score member and caches.
+    /// CAS-delete a key's OAuth credential and caches.
     ///
     /// The Codex probe deletes a credential it proved unusable. The delete is fenced on
     /// the credential it saw, because a refresh may have replaced it in the meantime.
@@ -528,10 +528,10 @@ pub trait ProviderHost: AdminHostCore {
         delete: &'a ProviderCatalogKeyOAuthCredentialCasDelete,
     ) -> impl Future<Output = Result<bool, ContractError>> + Send + 'a;
 
-    /// Remove the catalogue rows a delete referenced, and their pool scores.
+    /// Remove the catalogue rows a delete referenced.
     ///
-    /// `endpoint_ids` and `key_ids` are the rows being removed; the per-key pool-score
-    /// members go too, because the data layer's own cleanup does not know about them.
+    /// `endpoint_ids` and `key_ids` are the rows being removed; their routing caches go
+    /// too, because the data layer's own cleanup does not know about them.
     fn cleanup_deleted_provider_catalog_refs<'a>(
         &'a self,
         provider_id: &'a str,
@@ -845,10 +845,10 @@ pub trait ProviderHost: AdminHostCore {
         endpoint_ids: &'a [String],
     ) -> impl Future<Output = Result<Vec<StoredProviderCatalogEndpoint>, ContractError>> + Send + 'a;
 
-    /// Replace one key: seal it, write it, drop the caches, prune its score.
+    /// Replace one key: seal it, write it, drop the caches.
     ///
-    /// None of the three steps is optional: `api_formats` is the set the scheduler reads, and
-    /// an inactive key must stop contributing a pool score. The endpoint delete uses it.
+    /// None of the steps is optional: `api_formats` is the set the scheduler reads, and an
+    /// inactive key must stop being served. The endpoint delete uses it.
     fn update_provider_catalog_key<'a>(
         &'a self,
         key: &'a StoredProviderCatalogKey,
@@ -979,10 +979,10 @@ pub trait ProviderHost: AdminHostCore {
         key_id: &'a str,
     ) -> impl Future<Output = Result<bool, ContractError>> + Send + 'a;
 
-    /// Replace a batch of keys: seal each, write them, drop the caches, prune scores.
+    /// Replace a batch of keys: seal each, write them, drop the caches.
     ///
     /// The plural sibling of [`update_provider_catalog_key`](Self::update_provider_catalog_key).
-    /// Nine routing caches and the pool scores of the keys that went inactive go with it.
+    /// Nine routing caches go with it.
     fn update_provider_catalog_keys<'a>(
         &'a self,
         keys: &'a [StoredProviderCatalogKey],

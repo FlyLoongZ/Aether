@@ -5,8 +5,7 @@
 //! console's vocabulary, carried verbatim.
 //!
 //! Three steps are host capabilities, not data-layer forwards: catalogue writes seal and open
-//! envelopes and drop routing caches; cleanup also drops the per-key pool-score members; the
-//! task write goes to the process's task map, which speaks
+//! envelopes and drop routing caches; the task write goes to the process's task map, which speaks
 //! [`ProviderDeleteTaskState`] — the background runtime's own type, so a stage written here
 //! reads back unchanged.
 //!

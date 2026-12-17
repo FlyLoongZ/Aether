@@ -25,7 +25,7 @@ aether-gateway-frontdoor.workspace = true
 # The local OAuth response reader decodes bodies with the shared transport helpers.
 aether-gateway-upstream-transport.workspace = true
 aether-http.workspace = true
-aether-provider-pool.workspace = true
+aether-provider-runtime.workspace = true
 aether-runtime.workspace = true
 # `tokio::runtime::Handle::try_current`: the audit write detaches onto the
 # caller's runtime when one is running.

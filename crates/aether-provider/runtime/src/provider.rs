@@ -3,12 +3,12 @@ use aether_data_contracts::repository::provider_catalog::{
 };
 use serde_json::{Map, Value};
 
-use crate::capability::{ProviderPoolCapabilities, ProviderPoolCapability};
+use crate::capability::{ProviderQuotaCapabilities, ProviderQuotaCapability};
 use crate::plan::normalize_provider_plan_tier;
-use crate::quota::provider_pool_key_quota_exhausted;
+use crate::quota::provider_key_quota_exhausted;
 
 #[derive(Debug, Clone)]
-pub struct ProviderPoolMemberInput<'a> {
+pub struct ProviderQuotaMemberInput<'a> {
     pub provider_type: &'a str,
     pub key: &'a StoredProviderCatalogKey,
     pub auth_config: Option<&'a Map<String, Value>>,
@@ -19,16 +19,16 @@ pub struct ProviderPoolMemberInput<'a> {
     pub provider_model_name: Option<&'a str>,
 }
 
-pub trait ProviderPoolAdapter: Send + Sync {
+pub trait ProviderQuotaAdapter: Send + Sync {
     fn provider_type(&self) -> &'static str;
 
-    fn capabilities(&self) -> ProviderPoolCapabilities {
-        ProviderPoolCapabilities::default()
+    fn capabilities(&self) -> ProviderQuotaCapabilities {
+        ProviderQuotaCapabilities::default()
     }
 
     fn supports_quota_refresh(&self) -> bool {
         self.capabilities()
-            .supports(ProviderPoolCapability::QuotaRefresh)
+            .supports(ProviderQuotaCapability::QuotaRefresh)
     }
 
     fn quota_refresh_endpoint(
@@ -39,7 +39,7 @@ pub trait ProviderPoolAdapter: Send + Sync {
         if !self.supports_quota_refresh() {
             return None;
         }
-        provider_pool_matching_endpoint(endpoints, include_inactive, |_| true)
+        provider_matching_endpoint(endpoints, include_inactive, |_| true)
     }
 
     fn quota_refresh_unsupported_message(&self) -> String {
@@ -54,16 +54,16 @@ pub trait ProviderPoolAdapter: Send + Sync {
         normalize_provider_plan_tier(value, self.provider_type())
     }
 
-    fn quota_exhausted(&self, input: &ProviderPoolMemberInput<'_>) -> bool {
-        provider_pool_key_quota_exhausted(input.key, input.provider_type, input.provider_model_name)
+    fn quota_exhausted(&self, input: &ProviderQuotaMemberInput<'_>) -> bool {
+        provider_key_quota_exhausted(input.key, input.provider_type, input.provider_model_name)
     }
 
-    fn quota_hard_blocked(&self, _input: &ProviderPoolMemberInput<'_>) -> bool {
+    fn quota_hard_blocked(&self, _input: &ProviderQuotaMemberInput<'_>) -> bool {
         false
     }
 }
 
-pub(crate) fn provider_pool_matching_endpoint<F>(
+pub(crate) fn provider_matching_endpoint<F>(
     endpoints: &[StoredProviderCatalogEndpoint],
     include_inactive: bool,
     predicate: F,
@@ -85,7 +85,7 @@ where
         })
 }
 
-pub(crate) fn provider_pool_endpoint_format_matches(
+pub(crate) fn provider_endpoint_format_matches(
     endpoint: &StoredProviderCatalogEndpoint,
     expected: &str,
 ) -> bool {

@@ -1409,8 +1409,7 @@ fn provider_request_routing_trace_records_pool_expansion_candidate() {
         "candidate_index": 2,
         "retry_index": 2,
         "model_id": "model-1",
-        "candidate_group_id": "pool-group-1",
-        "pool_key_index": 1,
+        "candidate_group_id": "group-1",
         "provider_priority": 7,
         "priority_slot": 3
     }));

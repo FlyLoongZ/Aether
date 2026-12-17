@@ -5,7 +5,7 @@
 //! router with the real admin access-token path, so every case keeps its
 //! status/JSON/header/reader assertions while exercising the production
 //! authentication and dispatch layers. The seeded administrator lives in the
-//! user reader (see `control_pool_usage_support`), because the app's
+//! user reader (see `control_usage_support`), because the app's
 //! `#[cfg(test)]` administrator fallback does not exist in an integration build.
 
 use std::sync::{Arc, Mutex};
@@ -29,9 +29,9 @@ use chrono::{DateTime, Utc};
 use http::StatusCode;
 use serde_json::json;
 
-mod control_pool_usage_support;
+mod control_usage_support;
 
-use control_pool_usage_support::{
+use control_usage_support::{
     admin_request, admin_user_repository, admin_user_repository_with, local_admin_usage_response,
     sample_endpoint, sample_key, sample_provider, start_server, start_unreachable_upstream,
     AppStateTestkitFixtureExt, FailingUserListRepository,

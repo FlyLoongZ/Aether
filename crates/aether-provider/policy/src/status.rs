@@ -53,7 +53,7 @@ const AUTO_REMOVABLE_ACCOUNT_STATE_CODES: &[&str] = &[
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct PoolAccountState {
+pub struct ProviderAccountState {
     pub blocked: bool,
     pub code: Option<String>,
     pub label: Option<String>,
@@ -357,7 +357,7 @@ fn metadata_sources<'a>(
 fn resolve_from_metadata(
     provider_type: Option<&str>,
     upstream_metadata: Option<&Value>,
-) -> Option<PoolAccountState> {
+) -> Option<ProviderAccountState> {
     for source in metadata_sources(provider_type, upstream_metadata) {
         if json_bool(source.get("is_banned")) || json_bool(source.get("banned")) {
             let reason = extract_reason(
@@ -365,7 +365,7 @@ fn resolve_from_metadata(
                 &["ban_reason", "forbidden_reason", "reason", "message"],
             )
             .unwrap_or_else(|| "账号已封禁".to_string());
-            return Some(PoolAccountState {
+            return Some(ProviderAccountState {
                 blocked: true,
                 code: Some("account_banned".to_string()),
                 label: Some("账号封禁".to_string()),
@@ -377,7 +377,7 @@ fn resolve_from_metadata(
         if json_bool(source.get("is_quarantined")) || json_bool(source.get("quarantined")) {
             let reason = extract_reason(source, &["quarantine_reason", "reason", "message"])
                 .unwrap_or_else(|| "账号处于隔离状态".to_string());
-            return Some(PoolAccountState {
+            return Some(ProviderAccountState {
                 blocked: true,
                 code: Some("account_quarantined".to_string()),
                 label: Some("账号隔离".to_string()),
@@ -392,7 +392,7 @@ fn resolve_from_metadata(
                 &["forbidden_reason", "ban_reason", "reason", "message"],
             );
             if looks_like_workspace_deactivated(reason.as_deref()) {
-                return Some(PoolAccountState {
+                return Some(ProviderAccountState {
                     blocked: true,
                     code: Some("workspace_deactivated".to_string()),
                     label: Some("工作区停用".to_string()),
@@ -401,7 +401,7 @@ fn resolve_from_metadata(
                     recoverable: false,
                 });
             }
-            return Some(PoolAccountState {
+            return Some(ProviderAccountState {
                 blocked: true,
                 code: Some("account_forbidden".to_string()),
                 label: Some("访问受限".to_string()),
@@ -414,7 +414,7 @@ fn resolve_from_metadata(
     None
 }
 
-fn resolve_from_oauth_invalid_reason(reason: Option<&str>) -> Option<PoolAccountState> {
+fn resolve_from_oauth_invalid_reason(reason: Option<&str>) -> Option<ProviderAccountState> {
     let text = clean_text(reason)?;
 
     if let Some(cleaned) = tagged_reason(&text, "ACCOUNT_BLOCK") {
@@ -424,7 +424,7 @@ fn resolve_from_oauth_invalid_reason(reason: Option<&str>) -> Option<PoolAccount
             cleaned
         };
         let (code, label) = classify_block_reason(&reason);
-        return Some(PoolAccountState {
+        return Some(ProviderAccountState {
             blocked: true,
             code: Some(code.to_string()),
             label: Some(label.to_string()),
@@ -440,7 +440,7 @@ fn resolve_from_oauth_invalid_reason(reason: Option<&str>) -> Option<PoolAccount
             cleaned
         };
         let (code, label) = oauth_token_account_status_parts(&reason);
-        return Some(PoolAccountState {
+        return Some(ProviderAccountState {
             blocked: true,
             code: Some(code.to_string()),
             label: Some(label.to_string()),
@@ -456,7 +456,7 @@ fn resolve_from_oauth_invalid_reason(reason: Option<&str>) -> Option<PoolAccount
             cleaned
         };
         if oauth_request_failure_indicates_invalid_identity(&reason) {
-            return Some(PoolAccountState {
+            return Some(ProviderAccountState {
                 blocked: true,
                 code: Some("oauth_token_invalid".to_string()),
                 label: Some("Token 失效".to_string()),
@@ -465,7 +465,7 @@ fn resolve_from_oauth_invalid_reason(reason: Option<&str>) -> Option<PoolAccount
                 recoverable: false,
             });
         }
-        return Some(PoolAccountState {
+        return Some(ProviderAccountState {
             blocked: false,
             code: Some("oauth_request_failed".to_string()),
             label: Some("请求失败".to_string()),
@@ -487,7 +487,7 @@ fn resolve_from_oauth_invalid_reason(reason: Option<&str>) -> Option<PoolAccount
         .any(|keyword| lowered.contains(keyword))
     {
         let (code, label) = classify_block_reason(&text);
-        return Some(PoolAccountState {
+        return Some(ProviderAccountState {
             blocked: true,
             code: Some(code.to_string()),
             label: Some(label.to_string()),
@@ -506,11 +506,11 @@ fn oauth_request_failure_indicates_invalid_identity(reason: &str) -> bool {
         .contains("agent runtime has been deleted")
 }
 
-pub fn resolve_pool_account_state(
+pub fn resolve_account_state(
     provider_type: Option<&str>,
     upstream_metadata: Option<&Value>,
     oauth_invalid_reason: Option<&str>,
-) -> PoolAccountState {
+) -> ProviderAccountState {
     resolve_from_metadata(provider_type, upstream_metadata)
         .or_else(|| resolve_from_oauth_invalid_reason(oauth_invalid_reason))
         .unwrap_or_default()
@@ -617,7 +617,7 @@ pub fn resolve_account_status_snapshot(
     AccountStatusSnapshot::default()
 }
 
-pub fn should_auto_remove_account_state(state: &PoolAccountState) -> bool {
+pub fn should_auto_remove_account_state(state: &ProviderAccountState) -> bool {
     state.blocked
         && !state.recoverable
         && state.code.as_deref().is_some_and(|code| {
@@ -627,7 +627,7 @@ pub fn should_auto_remove_account_state(state: &PoolAccountState) -> bool {
         })
 }
 
-pub fn account_state_indicates_known_ban(state: &PoolAccountState) -> bool {
+pub fn account_state_indicates_known_ban(state: &ProviderAccountState) -> bool {
     if !state.blocked {
         return false;
     }
@@ -668,14 +668,14 @@ fn reason_indicates_ban(reason: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        account_state_indicates_known_ban, resolve_account_status_snapshot,
-        resolve_pool_account_state, should_auto_remove_account_state,
+        account_state_indicates_known_ban, resolve_account_state, resolve_account_status_snapshot,
+        should_auto_remove_account_state,
     };
     use serde_json::json;
 
     #[test]
     fn resolves_workspace_deactivated_from_metadata() {
-        let state = resolve_pool_account_state(
+        let state = resolve_account_state(
             Some("codex"),
             Some(&json!({
                 "codex": {
@@ -695,7 +695,7 @@ mod tests {
 
     #[test]
     fn ignores_refresh_failed_as_pool_account_block() {
-        let state = resolve_pool_account_state(
+        let state = resolve_account_state(
             Some("codex"),
             None,
             Some("[REFRESH_FAILED] Token 续期失败 (401): refresh_token 已失效"),
@@ -752,7 +752,7 @@ mod tests {
     #[test]
     fn deleted_agent_runtime_request_failure_is_hard_invalid() {
         let reason = "[REQUEST_FAILED] Agent runtime has been deleted.";
-        let state = resolve_pool_account_state(Some("codex"), None, Some(reason));
+        let state = resolve_account_state(Some("codex"), None, Some(reason));
         let snapshot = resolve_account_status_snapshot(Some("codex"), None, Some(reason));
 
         assert!(state.blocked);
@@ -766,7 +766,7 @@ mod tests {
 
     #[test]
     fn transient_request_failure_remains_recoverable() {
-        let state = resolve_pool_account_state(
+        let state = resolve_account_state(
             Some("codex"),
             None,
             Some("[REQUEST_FAILED] upstream request timed out"),
@@ -793,7 +793,7 @@ mod tests {
 
     #[test]
     fn oauth_invalidated_state_is_auto_removed() {
-        let state = resolve_pool_account_state(
+        let state = resolve_account_state(
             Some("codex"),
             None,
             Some("[OAUTH_EXPIRED] token invalidated"),
@@ -806,11 +806,8 @@ mod tests {
 
     #[test]
     fn oauth_expired_state_is_not_auto_removed() {
-        let state = resolve_pool_account_state(
-            Some("codex"),
-            None,
-            Some("[OAUTH_EXPIRED] session expired"),
-        );
+        let state =
+            resolve_account_state(Some("codex"), None, Some("[OAUTH_EXPIRED] session expired"));
 
         assert!(state.blocked);
         assert_eq!(state.code.as_deref(), Some("oauth_token_expired"));
@@ -832,7 +829,7 @@ mod tests {
 
     #[test]
     fn verification_state_is_not_auto_removed() {
-        let state = resolve_pool_account_state(
+        let state = resolve_account_state(
             Some("codex"),
             None,
             Some("[ACCOUNT_BLOCK] verify your account before continuing"),
@@ -850,14 +847,14 @@ mod tests {
             "[ACCOUNT_BLOCK] OpenAI 账号已停用",
             "[ACCOUNT_BLOCK] OpenAI 账户已停用",
         ] {
-            let state = resolve_pool_account_state(Some("codex"), None, Some(reason));
+            let state = resolve_account_state(Some("codex"), None, Some(reason));
 
             assert!(state.blocked);
             assert_eq!(state.code.as_deref(), Some("account_disabled"));
             assert!(should_auto_remove_account_state(&state));
         }
 
-        let verification = resolve_pool_account_state(
+        let verification = resolve_account_state(
             Some("codex"),
             None,
             Some("[ACCOUNT_BLOCK] verify your account before continuing"),

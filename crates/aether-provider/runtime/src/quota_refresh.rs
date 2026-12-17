@@ -5,7 +5,7 @@ use aether_contracts::redact_url_for_debug;
 use serde_json::Value;
 
 #[derive(Clone, PartialEq)]
-pub struct ProviderPoolQuotaRequestSpec {
+pub struct ProviderQuotaRequestSpec {
     pub request_id: String,
     pub provider_name: String,
     pub quota_kind: String,
@@ -19,10 +19,10 @@ pub struct ProviderPoolQuotaRequestSpec {
     pub model_name: Option<String>,
 }
 
-impl fmt::Debug for ProviderPoolQuotaRequestSpec {
+impl fmt::Debug for ProviderQuotaRequestSpec {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
-            .debug_struct("ProviderPoolQuotaRequestSpec")
+            .debug_struct("ProviderQuotaRequestSpec")
             .field("request_id", &self.request_id)
             .field("provider_name", &self.provider_name)
             .field("quota_kind", &self.quota_kind)

@@ -35,7 +35,6 @@ use crate::executor::{
 };
 use crate::log_ids::short_request_id;
 use crate::orchestration::{
-    local_execution_candidate_metadata_from_report_context,
     local_failover_policy_from_report_context, resolve_local_failover_policy,
     resolve_local_transport_failover_analysis_for_attempt, LocalFailoverDecision,
     LocalFailoverPolicy,
@@ -1651,10 +1650,6 @@ async fn mark_unused_local_candidate(
     plan: &aether_contracts::ExecutionPlan,
     report_context: Option<&serde_json::Value>,
 ) {
-    let metadata = local_execution_candidate_metadata_from_report_context(report_context);
-    if should_skip_unused_persistence_from_metadata(&metadata) {
-        return;
-    }
     record_local_request_candidate_status(
         state,
         plan,
@@ -1670,18 +1665,6 @@ async fn mark_unused_local_candidate(
         },
     )
     .await;
-}
-
-#[cfg(test)]
-fn should_skip_unused_persistence(report_context: Option<&serde_json::Value>) -> bool {
-    let metadata = local_execution_candidate_metadata_from_report_context(report_context);
-    should_skip_unused_persistence_from_metadata(&metadata)
-}
-
-fn should_skip_unused_persistence_from_metadata(
-    _metadata: &crate::orchestration::LocalExecutionCandidateMetadata,
-) -> bool {
-    false
 }
 
 fn resolve_stream_candidate_watchdog_timeout(
