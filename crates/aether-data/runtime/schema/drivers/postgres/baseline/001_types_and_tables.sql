@@ -208,48 +208,6 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
 
 
 
---
--- Name: billing_rules; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE IF NOT EXISTS public.billing_rules (
-    id character varying(36) NOT NULL,
-    global_model_id character varying(36),
-    model_id character varying(36),
-    name character varying(100) NOT NULL,
-    task_type character varying(20) DEFAULT 'chat'::character varying NOT NULL,
-    expression text NOT NULL,
-    variables jsonb DEFAULT '{}'::jsonb NOT NULL,
-    dimension_mappings jsonb DEFAULT '{}'::jsonb NOT NULL,
-    is_enabled boolean DEFAULT true NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT chk_billing_rules_model_ref CHECK ((((global_model_id IS NOT NULL) AND (model_id IS NULL)) OR ((global_model_id IS NULL) AND (model_id IS NOT NULL))))
-);
-
-
-
---
--- Name: dimension_collectors; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE IF NOT EXISTS public.dimension_collectors (
-    id character varying(36) NOT NULL,
-    api_format character varying(50) NOT NULL,
-    task_type character varying(20) NOT NULL,
-    dimension_name character varying(100) NOT NULL,
-    source_type character varying(20) NOT NULL,
-    source_path character varying(200),
-    value_type character varying(20) DEFAULT 'float'::character varying NOT NULL,
-    transform_expression text,
-    default_value character varying(100),
-    priority integer DEFAULT 0 NOT NULL,
-    is_enabled boolean DEFAULT true NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT chk_dimension_collectors_source_config CHECK (((((source_type)::text = 'computed'::text) AND (source_path IS NULL) AND (transform_expression IS NOT NULL)) OR (((source_type)::text <> 'computed'::text) AND (source_path IS NOT NULL))))
-);
-
 
 
 --

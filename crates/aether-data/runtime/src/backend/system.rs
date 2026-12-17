@@ -14,8 +14,6 @@ const ADMIN_CONFIG_PURGE_TABLES: &[&str] = &[
     "api_key_provider_mappings",
     "gemini_file_mappings",
     "provider_usage_tracking",
-    "billing_rules",
-    "dimension_collectors",
     "models",
     "provider_endpoints",
     "provider_api_keys",

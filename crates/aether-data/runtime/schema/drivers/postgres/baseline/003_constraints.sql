@@ -72,34 +72,6 @@ END $mig$;
 
 
 
---
--- Name: billing_rules billing_rules_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-DO $mig$ BEGIN
-  ALTER TABLE ONLY public.billing_rules
-    ADD CONSTRAINT billing_rules_pkey PRIMARY KEY (id);
-EXCEPTION
-  WHEN duplicate_object THEN NULL;
-  WHEN duplicate_table THEN NULL;
-  WHEN invalid_table_definition THEN NULL;
-END $mig$;
-
-
-
---
--- Name: dimension_collectors dimension_collectors_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-DO $mig$ BEGIN
-  ALTER TABLE ONLY public.dimension_collectors
-    ADD CONSTRAINT dimension_collectors_pkey PRIMARY KEY (id);
-EXCEPTION
-  WHEN duplicate_object THEN NULL;
-  WHEN duplicate_table THEN NULL;
-  WHEN invalid_table_definition THEN NULL;
-END $mig$;
-
 
 
 --

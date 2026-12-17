@@ -208,48 +208,6 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
 
 
 
---
--- Name: billing_rules; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE IF NOT EXISTS public.billing_rules (
-    id character varying(36) NOT NULL,
-    global_model_id character varying(36),
-    model_id character varying(36),
-    name character varying(100) NOT NULL,
-    task_type character varying(20) DEFAULT 'chat'::character varying NOT NULL,
-    expression text NOT NULL,
-    variables jsonb DEFAULT '{}'::jsonb NOT NULL,
-    dimension_mappings jsonb DEFAULT '{}'::jsonb NOT NULL,
-    is_enabled boolean DEFAULT true NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT chk_billing_rules_model_ref CHECK ((((global_model_id IS NOT NULL) AND (model_id IS NULL)) OR ((global_model_id IS NULL) AND (model_id IS NOT NULL))))
-);
-
-
-
---
--- Name: dimension_collectors; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE IF NOT EXISTS public.dimension_collectors (
-    id character varying(36) NOT NULL,
-    api_format character varying(50) NOT NULL,
-    task_type character varying(20) NOT NULL,
-    dimension_name character varying(100) NOT NULL,
-    source_type character varying(20) NOT NULL,
-    source_path character varying(200),
-    value_type character varying(20) DEFAULT 'float'::character varying NOT NULL,
-    transform_expression text,
-    default_value character varying(100),
-    priority integer DEFAULT 0 NOT NULL,
-    is_enabled boolean DEFAULT true NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT chk_dimension_collectors_source_config CHECK (((((source_type)::text = 'computed'::text) AND (source_path IS NULL) AND (transform_expression IS NOT NULL)) OR (((source_type)::text <> 'computed'::text) AND (source_path IS NOT NULL))))
-);
-
 
 
 --
@@ -1435,34 +1393,6 @@ EXCEPTION
 END $mig$;
 
 
-
---
--- Name: billing_rules billing_rules_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-DO $mig$ BEGIN
-  ALTER TABLE ONLY public.billing_rules
-    ADD CONSTRAINT billing_rules_pkey PRIMARY KEY (id);
-EXCEPTION
-  WHEN duplicate_object THEN NULL;
-  WHEN duplicate_table THEN NULL;
-  WHEN invalid_table_definition THEN NULL;
-END $mig$;
-
-
-
---
--- Name: dimension_collectors dimension_collectors_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-DO $mig$ BEGIN
-  ALTER TABLE ONLY public.dimension_collectors
-    ADD CONSTRAINT dimension_collectors_pkey PRIMARY KEY (id);
-EXCEPTION
-  WHEN duplicate_object THEN NULL;
-  WHEN duplicate_table THEN NULL;
-  WHEN invalid_table_definition THEN NULL;
-END $mig$;
 
 
 
@@ -3663,27 +3593,6 @@ CREATE INDEX IF NOT EXISTS ix_wallet_transactions_operator_id ON public.wallet_t
 
 
 
---
--- Name: uq_billing_rules_global_model_task; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_billing_rules_global_model_task ON public.billing_rules USING btree (global_model_id, task_type) WHERE ((is_enabled = true) AND (global_model_id IS NOT NULL));
-
-
-
---
--- Name: uq_billing_rules_model_task; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_billing_rules_model_task ON public.billing_rules USING btree (model_id, task_type) WHERE ((is_enabled = true) AND (model_id IS NOT NULL));
-
-
-
---
--- Name: uq_dimension_collectors_enabled; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_dimension_collectors_enabled ON public.dimension_collectors USING btree (api_format, task_type, dimension_name, priority) WHERE (is_enabled = true);
 
 
 
@@ -3791,34 +3700,6 @@ EXCEPTION
 END $mig$;
 
 
-
---
--- Name: billing_rules billing_rules_global_model_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-DO $mig$ BEGIN
-  ALTER TABLE ONLY public.billing_rules
-    ADD CONSTRAINT billing_rules_global_model_id_fkey FOREIGN KEY (global_model_id) REFERENCES public.global_models(id) ON DELETE CASCADE;
-EXCEPTION
-  WHEN duplicate_object THEN NULL;
-  WHEN duplicate_table THEN NULL;
-  WHEN invalid_table_definition THEN NULL;
-END $mig$;
-
-
-
---
--- Name: billing_rules billing_rules_model_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-DO $mig$ BEGIN
-  ALTER TABLE ONLY public.billing_rules
-    ADD CONSTRAINT billing_rules_model_id_fkey FOREIGN KEY (model_id) REFERENCES public.models(id) ON DELETE CASCADE;
-EXCEPTION
-  WHEN duplicate_object THEN NULL;
-  WHEN duplicate_table THEN NULL;
-  WHEN invalid_table_definition THEN NULL;
-END $mig$;
 
 
 

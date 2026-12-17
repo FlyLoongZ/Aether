@@ -432,9 +432,7 @@ fn empty_database_snapshot_omits_retired_http_capture_tables_and_keeps_audit_adm
     assert!(
         EMPTY_DATABASE_SNAPSHOT_SQL.contains("CREATE OR REPLACE VIEW public.usage_billing_facts")
     );
-    assert!(
-        EMPTY_DATABASE_SNAPSHOT_SQL.contains("usage_settlement_snapshots.billing_total_cost_usd")
-    );
+    assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("settlement.billing_total_cost_usd"));
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("candidate_index integer"));
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("CREATE TABLE public.stats_user_summary"));
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("CREATE TABLE public.stats_user_daily_model"));
@@ -1720,6 +1718,7 @@ fn pending_migrations_from_applied_skips_versions_already_applied() {
             20261212000000,
             20261215000000,
             20261216000000,
+            20261217000000,
         ]
     );
 }
@@ -1773,8 +1772,6 @@ async fn postgres_migrations_create_core_config_tables_when_url_is_set() {
         "user_sessions",
         "api_keys",
         "management_tokens",
-        "billing_rules",
-        "dimension_collectors",
         "providers",
         "provider_api_keys",
         "provider_endpoints",
@@ -2123,7 +2120,6 @@ INSERT INTO public.usage (
   id,
   request_id,
   api_key_id,
-  api_key_name,
   provider_name,
   model,
   created_at
@@ -2131,7 +2127,6 @@ INSERT INTO public.usage (
   'usage-before-api-key-delete',
   'usage-request-before-api-key-delete',
   'deleted-api-key',
-  'Deleted API Key Snapshot',
   'historical-provider',
   'historical-model',
   '2026-07-17 07:03:43+00'
@@ -2477,7 +2472,6 @@ INSERT INTO public.usage (
   request_id,
   user_id,
   api_key_id,
-  api_key_name,
   provider_name,
   model,
   created_at
@@ -2486,7 +2480,6 @@ INSERT INTO public.usage (
   'deleted-key-identity-request',
   'leaderboard-owner',
   'aggregate-deleted-key',
-  'Deleted Key',
   'historical-provider',
   'historical-model',
   $1
@@ -2706,7 +2699,6 @@ INSERT INTO public.usage (
   id,
   request_id,
   api_key_id,
-  api_key_name,
   provider_name,
   model,
   created_at
@@ -2714,7 +2706,6 @@ INSERT INTO public.usage (
   'legacy-deleted-api-key-usage',
   'legacy-deleted-api-key-request',
   'legacy-deleted-api-key',
-  'Deleted API Key Snapshot',
   'historical-provider',
   'historical-model',
   '2026-07-17 07:03:43+00'
@@ -2752,7 +2743,10 @@ INSERT INTO public.usage (
     .fetch_one(&pool)
     .await
     .expect("upgraded daily API key stats name snapshot should be readable");
-    assert_eq!(api_key_name.as_deref(), Some("Deleted API Key Snapshot"));
+    // `usage.api_key_name` was a display cache and is gone; the aggregation no
+    // longer snapshots a name, and the leaderboard resolves it from auth records
+    // at query time.
+    assert_eq!(api_key_name, None);
 }
 
 #[tokio::test]

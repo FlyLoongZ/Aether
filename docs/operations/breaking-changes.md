@@ -373,3 +373,15 @@ a default.
   longer carries `usageEnabled` / `usageBaseUrl` / `usageApiKey` /
   `usageAutoInterval` / `usageScript`; cc-switch imports only the provider
   configuration and cannot poll Aether for usage.
+
+## Removed expression billing-rule engine
+
+- `/api/admin/billing/presets`, `/api/admin/billing/rules` and
+  `/api/admin/billing/collectors` are removed. The `billing_rules` and
+  `dimension_collectors` tables are dropped by
+  `20261217000000_remove_billing_rule_engine`.
+- The runtime never read those tables: request cost is priced from the default
+  rule generated out of the model's pricing, and the admin API was their only
+  writer. Deployments that stored formula rules or collector definitions there
+  lose that configuration; no billing behaviour changes because it was never
+  consulted.

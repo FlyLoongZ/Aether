@@ -66,12 +66,24 @@ FROM filtered
 WHERE tokens.id = filtered.id;
 
 -- Video-only billing configuration.
-DELETE FROM public.billing_rules
-WHERE lower(btrim(task_type)) = 'video';
+--
+-- The two tables are retired later (20261217000000); guard the deletes so a
+-- freshly bootstrapped database, whose snapshot no longer creates them, can
+-- still replay this migration.
+DO $mig$
+BEGIN
+  IF to_regclass('public.billing_rules') IS NOT NULL THEN
+    DELETE FROM public.billing_rules
+    WHERE lower(btrim(task_type)) = 'video';
+  END IF;
 
-DELETE FROM public.dimension_collectors
-WHERE lower(btrim(task_type)) = 'video'
-   OR upper(btrim(api_format)) IN ('OPENAI:VIDEO', 'GEMINI:VIDEO');
+  IF to_regclass('public.dimension_collectors') IS NOT NULL THEN
+    DELETE FROM public.dimension_collectors
+    WHERE lower(btrim(task_type)) = 'video'
+       OR upper(btrim(api_format)) IN ('OPENAI:VIDEO', 'GEMINI:VIDEO');
+  END IF;
+END
+$mig$;
 
 -- Global models whose provider models all served a removed video format would be left
 -- behind as enabled shells with no provider model at all. The provider model rows are the
