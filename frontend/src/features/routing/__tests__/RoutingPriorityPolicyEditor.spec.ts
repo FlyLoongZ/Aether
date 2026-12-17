@@ -18,7 +18,6 @@ const providerSources = ['A', 'B', 'C', 'D'].map((name, index) => ({
   total_keys: 3,
   avg_health_score: 0.9,
   api_formats: ['openai:chat'],
-  pool_advanced: name === 'C' ? { global_priority: 1 } : null,
 })) as ProviderWithEndpointsSummary[]
 
 const mounted: Array<{ app: App, root: HTMLElement }> = []
@@ -30,7 +29,6 @@ function mountEditor(options: { modelIds?: string[], keyMode?: boolean } = {}) {
     ...getDefaultModelPolicy(initial),
     provider_priority_overrides: { outside: 99 },
     key_priority_overrides_by_format: { 'openai:chat': { outside: 99 }, 'claude:messages': { 'claude-key': 45 } },
-    pool_priority_overrides: { 'other-pool': 88 },
   }]
   const config = ref(initial)
   const modelIds = ref(options.modelIds)

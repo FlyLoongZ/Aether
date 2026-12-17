@@ -201,7 +201,6 @@ export interface ProviderConfig {
   chat_pii_redaction?: ChatPiiRedactionProviderConfig
   codex?: CodexProviderConfig
   responses_websocket?: ResponsesWebSocketProviderConfig
-  pool_advanced?: PoolAdvancedConfig
   failover_rules?: FailoverRulesConfig
   [key: string]: unknown
 }
@@ -662,78 +661,6 @@ export interface HealthRelatedMonitorResponse {
 export type ProviderType = 'custom' | 'codex' | 'antigravity' | 'kiro' | 'xai' | 'vertex_ai'
 
 
-export interface SchedulingPresetItem {
-  preset: string
-  enabled: boolean
-  mode?: string | null
-}
-
-export interface PoolScoreWeights {
-  manual_priority?: number | null
-  health?: number | null
-  probe_freshness?: number | null
-  quota_remaining?: number | null
-  latency?: number | null
-  cost_lru?: number | null
-}
-
-export interface PoolScoreRules {
-  weights?: PoolScoreWeights | null
-  probe_freshness_ttl_seconds?: number | null
-  unschedulable_score_cap?: number | null
-  probe_failure_penalty?: number | null
-  request_failure_penalty?: number | null
-  probe_failure_cooldown_threshold?: number | null
-}
-
-export interface PoolAdvancedConfig {
-  // deprecated: hidden from pool advanced dialog, retained for backward-compatible reads
-  sticky_session_ttl_seconds?: number | null
-  load_threshold_percent?: number | null
-  skip_exhausted_accounts?: boolean | null
-  ignore_exhausted_accounts?: boolean | null
-  // Codex only: treat remaining quota <= 1% as exhausted (default false).
-  reserve_minimum_quota?: boolean
-  // 旧字段（兼容读取）
-  lru_enabled?: boolean
-  scheduling_mode?: 'lru' | 'multi_score' | null
-  // 新格式：对象列表；旧格式：字符串列表
-  scheduling_presets?: SchedulingPresetItem[] | string[] | null
-  scoring_weights?: {
-    lru?: number
-    latency?: number
-    health?: number
-    cost_remaining?: number
-  } | null
-  latency_window_seconds?: number | null
-  latency_sample_limit?: number | null
-  // deprecated: hidden from pool advanced dialog, retained for backward-compatible reads
-  cost_window_seconds?: number | null
-  // deprecated: hidden from pool advanced dialog, retained for backward-compatible reads
-  cost_limit_per_key_tokens?: number | null
-  // deprecated: hidden from pool advanced dialog, retained for backward-compatible reads
-  cost_soft_threshold_percent?: number | null
-  rate_limit_cooldown_seconds?: number | null
-  overload_cooldown_seconds?: number | null
-  proactive_refresh_seconds?: number | null
-  unschedulable_rules?: Array<Record<string, unknown>> | null
-  batch_concurrency?: number | null
-  probe_concurrency?: number | null
-  score_top_n?: number | null
-  score_fallback_scan_limit?: number | null
-  score_rules?: PoolScoreRules | null
-  probing_enabled?: boolean
-  // deprecated: retained only for backward-compatible reads
-  probing_target_percent?: number | null
-  // deprecated: retained only for backward-compatible reads
-  probing_target_count?: number | null
-  account_self_check_enabled?: boolean
-  account_self_check_interval_minutes?: number | null
-  account_self_check_concurrency?: number | null
-  auto_remove_banned_keys?: boolean
-  auto_remove_quota_exhausted_keys?: boolean
-}
-
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -743,13 +670,6 @@ export function normalizeChatPiiRedactionProviderConfig(value: unknown): ChatPii
     return { enabled: false }
   }
   return { enabled: value.enabled }
-}
-
-export function normalizePoolAdvancedConfig(value: unknown): PoolAdvancedConfig | null {
-  if (value == null || value === false) return null
-  if (value === true) return {}
-  if (!isPlainObject(value)) return null
-  return { ...value } as PoolAdvancedConfig
 }
 
 export interface FailoverRuleItem {
@@ -811,7 +731,6 @@ export interface ProviderWithEndpointsSummary {
   api_formats: string[]
   endpoint_health_details: EndpointHealthDetail[]
   chat_pii_redaction?: ChatPiiRedactionProviderConfig | null
-  pool_advanced?: PoolAdvancedConfig | null
   failover_rules?: FailoverRulesConfig | null
   ops_configured: boolean  // 是否配置了扩展操作（余额监控等）
   ops_architecture_id?: string  // 扩展操作使用的架构 ID（如 cubence, anyrouter）

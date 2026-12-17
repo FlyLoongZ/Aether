@@ -527,25 +527,6 @@ export const formatAuthTypeWithPlan = (authType: string, planType?: string): str
   return typeName
 }
 
-export const poolSelectionLabel = (reason: string): string => {
-  const labels: Record<string, string> = {
-    get sticky() { return translate('ui.stickySession') },
-    lru: 'LRU',
-    get random() { return translate('ui.random') },
-    get tiebreak() { return translate('ui.randomEqualWeight') },
-  }
-  return labels[reason] || reason
-}
-
-export const poolSkipLabel = (type: string): string => {
-  const labels: Record<string, string> = {
-    get cooldown() { return translate('ui.coolingDown') },
-    get cost_exhausted() { return translate('ui.quotaExhausted') },
-    get upstream() { return translate('ui.upstreamSkipped') },
-  }
-  return labels[type] || type
-}
-
 export const TERMINAL_TIME_RANGE_STATUSES = new Set([
   'success',
   'failed',

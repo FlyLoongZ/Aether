@@ -12,12 +12,6 @@ const endpointMocks = vi.hoisted(() => ({
 vi.mock('@/api/endpoints', () => ({
   createProvider: endpointMocks.createProvider,
   updateProvider: endpointMocks.updateProvider,
-  normalizePoolAdvancedConfig: (value: unknown) => {
-    if (value == null || value === false) return null
-    if (value === true) return {}
-    if (typeof value !== 'object' || Array.isArray(value)) return null
-    return { ...value }
-  },
 }))
 
 vi.mock('@/components/ui', async (importOriginal) => {

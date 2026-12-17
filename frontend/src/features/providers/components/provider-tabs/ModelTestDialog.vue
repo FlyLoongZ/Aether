@@ -849,7 +849,7 @@ type TestKeyOption = MultiSelectOption
 const props = defineProps<{
   open: boolean
   result: TestModelFailoverResponse | null
-  mode?: 'global' | 'direct' | 'pool'
+  mode?: 'global' | 'direct'
   providerType?: string | null
   selectingModelName?: string | null
   requestedModelName?: string | null
@@ -1032,45 +1032,33 @@ const normalizedProviderType = computed(() => (
   || ''
 ).toLowerCase())
 
-const testScenario = computed<'pool' | 'custom' | 'direct' | 'provider'>(() => {
-  if (props.mode === 'pool') return 'pool'
+const testScenario = computed<'custom' | 'direct' | 'provider'>(() => {
   if (normalizedProviderType.value === 'custom') return 'custom'
   if (props.mode === 'direct') return 'direct'
   return 'provider'
 })
 
 const candidateNoun = computed(() => {
-  if (testScenario.value === 'pool') return t('ui.account')
   if (testScenario.value === 'custom') return 'Key'
   return t('ui.candidate')
 })
 
 const liveEntityLabel = computed(() => {
-  if (testScenario.value === 'pool') return t('ui.currentAccount')
   if (testScenario.value === 'custom') return t('ui.currentKey2126a46')
   return t('ui.currentCandidate')
 })
 
 const resultEntityLabel = computed(() => {
-  if (testScenario.value === 'pool') return t('ui.matchedAccount')
   if (testScenario.value === 'custom') return t('ui.matchedKey')
   return t('ui.matchedCandidate')
 })
 
 function buildSummaryItems(summary: SummaryView): SummaryBadgeItem[] {
-  const totalLabel = testScenario.value === 'pool'
-    ? t('ui.candidateAccount')
-    : testScenario.value === 'custom'
-      ? t('ui.candidateKey')
-      : t('ui.candidate')
-  const successLabel = testScenario.value === 'pool'
-    ? t('ui.matchedAccount')
-    : testScenario.value === 'custom'
-      ? t('ui.matchedKey')
-      : t('ui.success')
-  const failedLabel = testScenario.value === 'pool' ? t('ui.failover8cd0d36') : t('ui.failed28384d7')
-  const skippedLabel = testScenario.value === 'pool' ? t('ui.skippedByScheduler') : t('ui.skip')
-  const unusedLabel = testScenario.value === 'pool' ? t('ui.notRunAfterSuccess') : t('ui.notRun')
+  const totalLabel = testScenario.value === 'custom' ? t('ui.candidateKey') : t('ui.candidate')
+  const successLabel = testScenario.value === 'custom' ? t('ui.matchedKey') : t('ui.success')
+  const failedLabel = t('ui.failed28384d7')
+  const skippedLabel = t('ui.skip')
+  const unusedLabel = t('ui.notRun')
 
   return [
     { key: 'total', label: totalLabel, value: summary.total_candidates, variant: 'secondary' },

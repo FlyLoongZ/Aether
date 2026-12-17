@@ -223,19 +223,6 @@
           {{ t('ui.featureToggles') }}
         </h3>
 
-        <div class="flex items-center justify-between p-3 border rounded-lg bg-muted/50">
-          <div class="space-y-0.5">
-            <span class="text-sm font-medium">{{ t('ui.poolSchedulingMode') }}</span>
-            <p class="text-xs text-muted-foreground">
-              {{ t('ui.whenEnabledThisProviderSKeysAreScheduledByThe') }}
-            </p>
-          </div>
-          <Switch
-            :model-value="form.pool_mode_enabled"
-            @update:model-value="(v: boolean) => form.pool_mode_enabled = v"
-          />
-        </div>
-
         <div
           v-if="form.provider_type === 'kiro'"
           class="flex items-center justify-between p-3 border rounded-lg bg-muted/50"
@@ -356,7 +343,6 @@ import { useFormDialog } from '@/composables/useFormDialog'
 import { useI18n } from '@/i18n'
 import {
   createProvider,
-  normalizePoolAdvancedConfig,
   updateProvider,
   type ProviderType,
   type ProviderWithEndpointsSummary,
@@ -437,8 +423,6 @@ const form = ref({
   // 超时配置（秒）
   stream_first_byte_timeout: undefined as number | undefined,
   request_timeout: undefined as number | undefined,
-  // 号池模式
-  pool_mode_enabled: false,
   // Codex 专属配置
   codex_fingerprint_convergence_enabled: false,
   // Kiro 专属配置
@@ -467,8 +451,6 @@ function resetForm() {
     // 超时配置
     stream_first_byte_timeout: undefined,
     request_timeout: undefined,
-    // 号池模式
-    pool_mode_enabled: false,
     // Codex 专属配置
     codex_fingerprint_convergence_enabled: false,
     // Kiro 专属配置
@@ -482,7 +464,6 @@ function resetForm() {
 // 加载提供商数据（编辑模式）
 function loadProviderData() {
   if (!props.provider) return
-  const poolAdvanced = normalizePoolAdvancedConfig(props.provider.pool_advanced)
 
   form.value = {
     name: props.provider.name,
@@ -500,8 +481,6 @@ function loadProviderData() {
     // 超时配置
     stream_first_byte_timeout: props.provider.stream_first_byte_timeout ?? undefined,
     request_timeout: props.provider.request_timeout ?? undefined,
-    // 号池模式
-    pool_mode_enabled: poolAdvanced !== null,
     // Codex 专属配置
     codex_fingerprint_convergence_enabled: props.provider.codex_fingerprint_convergence_enabled ?? false,
     // Kiro 专属配置
@@ -522,11 +501,7 @@ const { isEditMode, handleDialogUpdate, handleCancel } = useFormDialog({
   resetForm,
 })
 
-// 新建模式下切换 provider_type 时不自动开启号池模式
 watch(() => form.value.provider_type, () => {
-  if (!isEditMode.value) {
-    form.value.pool_mode_enabled = false
-  }
   if (form.value.provider_type !== 'kiro') {
     form.value.kiro_simulated_cache_enabled = false
   }
@@ -539,7 +514,6 @@ watch(() => form.value.provider_type, () => {
 const handleSubmit = async () => {
   loading.value = true
   try {
-    const currentPoolAdvanced = normalizePoolAdvancedConfig(props.provider?.pool_advanced)
     const basePayload = {
       name: form.value.name,
       provider_type: form.value.provider_type,
@@ -555,9 +529,6 @@ const handleSubmit = async () => {
       // 超时配置（null 表示清除，使用全局配置）
       stream_first_byte_timeout: form.value.stream_first_byte_timeout ?? null,
       request_timeout: form.value.request_timeout ?? null,
-      pool_advanced: form.value.pool_mode_enabled
-        ? (currentPoolAdvanced ?? {})
-        : null,
       ...(form.value.provider_type === 'codex'
         ? {
             codex_fingerprint_convergence_enabled: form.value.codex_fingerprint_convergence_enabled,

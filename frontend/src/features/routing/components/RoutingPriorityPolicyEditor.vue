@@ -157,10 +157,6 @@
                   {{ row.name }}
                 </button>
                 <span
-                  v-if="poolProviderIds.has(row.id)"
-                  class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary"
-                >Pool</span>
-                <span
                   v-if="!row.is_active"
                   class="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
                 >{{ t('ui.disable4e6fd0e') }}</span>
@@ -298,16 +294,6 @@ const providerById = computed(() => {
   }
   return map
 })
-const poolProviderIds = computed(() => {
-  const set = new Set<string>()
-  for (const provider of providers.value) {
-    if (provider.pool_advanced) {
-      set.add(provider.id)
-    }
-  }
-  return set
-})
-
 const scopedProviders = computed(() => {
   // 多选模型取提供商并集；空数组表示模型尚未解析，不能回退到全部提供商。
   const modelIds = props.providerModelIds === undefined ? null : new Set(props.providerModelIds)

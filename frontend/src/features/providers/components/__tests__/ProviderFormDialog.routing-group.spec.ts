@@ -4,7 +4,7 @@ import type { ProviderWithEndpointsSummary } from '@/api/endpoints/types'
 import ProviderFormDialog from '../ProviderFormDialog.vue'
 
 const api = vi.hoisted(() => ({ createProvider: vi.fn(), updateProvider: vi.fn() }))
-vi.mock('@/api/endpoints', () => ({ ...api, normalizePoolAdvancedConfig: () => null }))
+vi.mock('@/api/endpoints', () => ({ ...api }))
 vi.mock('@/composables/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
 
 let app: App | null = null

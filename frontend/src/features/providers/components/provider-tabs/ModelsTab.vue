@@ -310,7 +310,6 @@ const selectedTestKeyIds = ref<string[]>([])
 const modelTestProviderKeys = ref<EndpointAPIKey[]>([])
 const modelTestKeysLoadedProviderId = ref<string | null>(null)
 const loadingModelTestKeys = ref(false)
-const isPoolManagedProvider = computed(() => Boolean(props.provider.pool_advanced))
 const testableEndpoints = computed(() => (props.endpoints ?? [])
   .filter(endpoint => isModelTestableApiFormat(endpoint.api_format)))
 const parsedTestRequestHeaders = computed(() => parseModelTestRequestHeadersDraft(testRequestHeadersDraft.value))
@@ -557,7 +556,7 @@ async function handleStartPendingTest() {
   const modelName = model.global_model_name || model.provider_model_name
   const endpointPrefix = `[${formatApiFormat(endpoint.api_format)}] `
   await modelTest.startTest({
-    mode: isPoolManagedProvider.value ? 'pool' : 'global',
+    mode: 'global',
     modelName,
     displayLabel: `${endpointPrefix}${modelName}`,
     apiFormat: endpoint.api_format,

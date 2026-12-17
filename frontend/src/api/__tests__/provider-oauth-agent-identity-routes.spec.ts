@@ -103,7 +103,7 @@ describe('Provider OAuth management routes', () => {
     )
   })
 
-  it('keeps ordinary batch credentials on the pool permission surface', async () => {
+  it('keeps ordinary batch credentials on the provider OAuth import surface', async () => {
     await startBatchImportOAuthTask('provider-codex', 'refresh-token')
 
     expect(postMock).toHaveBeenCalledWith(

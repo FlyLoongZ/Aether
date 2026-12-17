@@ -173,62 +173,6 @@
             >节点 Key {{ currentAttempt.extra_data.proxy.node_id }}</code>
           </span>
         </div>
-        <div
-          v-if="currentAttempt.extra_data?.pool_selection"
-          class="info-item"
-        >
-          <span class="info-label">{{ t('ui.poolScheduling') }}</span>
-          <span class="info-value info-value-stacked">
-            <span class="pool-reason">
-              <span
-                class="pool-reason-tag"
-                :class="'pool-' + currentAttempt.extra_data.pool_selection.reason"
-              >
-                {{ poolSelectionLabel(currentAttempt.extra_data.pool_selection.reason) }}
-              </span>
-              <span
-                v-if="currentAttempt.extra_data.pool_selection.cost_soft_threshold"
-                class="pool-cost-warn"
-              >{{ t('ui.nearQuotaLimit') }}</span>
-            </span>
-            <span
-              v-if="currentAttempt.extra_data.pool_selection.cost_window_usage"
-              class="text-xs text-muted-foreground"
-            >
-              {{ formatTokens(currentAttempt.extra_data.pool_selection.cost_window_usage) }}
-              <template v-if="currentAttempt.extra_data.pool_selection.cost_limit">
-                / {{ formatTokens(currentAttempt.extra_data.pool_selection.cost_limit) }}
-              </template>
-              tokens
-            </span>
-          </span>
-        </div>
-        <div
-          v-if="currentAttempt.extra_data?.pool_skip"
-          class="info-item"
-        >
-          <span class="info-label">{{ t('ui.poolSkipped') }}</span>
-          <span class="info-value info-value-stacked">
-            <span class="pool-skip-type">
-              {{ poolSkipLabel(currentAttempt.extra_data.pool_skip.type) }}
-            </span>
-            <span
-              v-if="currentAttempt.extra_data.pool_skip.cooldown_reason"
-              class="text-xs text-muted-foreground"
-            >
-              {{ currentAttempt.extra_data.pool_skip.cooldown_reason }}
-              <template v-if="currentAttempt.extra_data.pool_skip.cooldown_ttl != null">
-                ({{ currentAttempt.extra_data.pool_skip.cooldown_ttl }}s)
-              </template>
-            </span>
-            <span
-              v-if="currentAttempt.extra_data.pool_skip.cost_window_usage"
-              class="text-xs text-muted-foreground"
-            >
-              {{ formatTokens(currentAttempt.extra_data.pool_skip.cost_window_usage) }} tokens
-            </span>
-          </span>
-        </div>
       </div>
 
       <div
@@ -480,8 +424,6 @@ import {
   diagnosticPathFromObject,
   isOAuthType,
   formatAuthTypeWithPlan,
-  poolSelectionLabel,
-  poolSkipLabel,
   resolveAttemptTimeRange,
   formatTime,
   getStatusLabel,
@@ -490,7 +432,6 @@ import {
 } from '../utils/traceAttemptDisplay'
 import type { AttemptTimeRange } from '../utils/traceAttemptDisplay'
 import type { TraceNodeGroup, TraceUsageData } from '../utils/traceNodeGroup'
-import { getProviderDisplayName } from '../utils/traceNodeGroup'
 
 /**
  * 请求链路时间线中被选中尝试的详情面板：基础信息、图片生成进度、
@@ -535,9 +476,6 @@ const currentAttemptDisplayStatus = computed(() => getDisplayStatus(currentAttem
 
 const currentGroupTitle = computed(() => {
   if (!selectedGroup.value || !currentAttempt.value) return ''
-  if (selectedGroup.value.isPoolGroup) {
-    return getProviderDisplayName(currentAttempt.value)
-  }
   return selectedGroup.value.providerName
 })
 
@@ -1226,52 +1164,6 @@ const currentAttemptExtraDataDisplay = computed<Record<string, unknown> | null>(
   display: flex;
   align-items: center;
   gap: 0.375rem;
-}
-
-/* 号池调度 */
-.pool-reason {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.pool-reason-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.15rem 0.5rem;
-  font-size: 0.7rem;
-  font-weight: 500;
-  border-radius: 4px;
-  white-space: nowrap;
-  border: 1px solid hsl(var(--border));
-}
-
-.pool-reason-tag.pool-sticky {
-  color: hsl(var(--chart-4));
-  border-color: hsl(var(--chart-4) / 0.3);
-  background: hsl(var(--chart-4) / 0.08);
-}
-
-.pool-reason-tag.pool-lru {
-  color: hsl(var(--chart-2));
-  border-color: hsl(var(--chart-2) / 0.3);
-  background: hsl(var(--chart-2) / 0.08);
-}
-
-.pool-reason-tag.pool-random,
-.pool-reason-tag.pool-tiebreak {
-  color: hsl(var(--muted-foreground));
-}
-
-.pool-cost-warn {
-  font-size: 0.65rem;
-  color: hsl(var(--chart-5));
-  font-weight: 500;
-}
-
-.pool-skip-type {
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
 }
 
 .image-progress-block {

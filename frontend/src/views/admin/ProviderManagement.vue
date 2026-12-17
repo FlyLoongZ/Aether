@@ -490,7 +490,7 @@ const providerDeleteStageLabel = computed(() => {
     case 'cleaning_provider_refs':
       return t('ui.cleaningHistoricalReferences')
     case 'deleting_keys':
-      return t('ui.deletingPoolAccounts')
+      return t('ui.deletingAccounts')
     case 'deleting_endpoints':
       return t('ui.deleteEndpoint')
     case 'completed':

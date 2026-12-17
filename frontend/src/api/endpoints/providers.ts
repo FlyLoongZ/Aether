@@ -2,7 +2,6 @@ import client from '../client'
 import { buildCacheKey, cache, cachedRequest, dedupedRequest } from '@/utils/cache'
 import type {
   FailoverRulesConfig,
-  PoolAdvancedConfig,
   ProviderConfig,
   ProviderType,
   ProviderWithEndpointsSummary,
@@ -10,7 +9,6 @@ import type {
 } from './types'
 import {
   normalizeChatPiiRedactionProviderConfig as normalizeChatPiiRedactionProvider,
-  normalizePoolAdvancedConfig as normalizePoolAdvanced,
 } from './types'
 
 export type { ProviderWithEndpointsSummary } from './types'
@@ -50,7 +48,6 @@ function normalizeProviderSummary(
   return {
     ...provider,
     chat_pii_redaction: normalizeChatPiiRedactionProvider(provider.chat_pii_redaction),
-    pool_advanced: normalizePoolAdvanced(provider.pool_advanced),
     codex_fingerprint_convergence_enabled: provider.codex_fingerprint_convergence_enabled ?? false,
     kiro_simulated_cache_enabled: provider.kiro_simulated_cache_enabled ?? false,
     max_transfer_count: provider.max_transfer_count ?? 0,
@@ -135,7 +132,6 @@ export async function updateProvider(
     enable_format_conversion: boolean  // 是否允许格式转换（提供商级别开关）
     is_active: boolean
     codex_fingerprint_convergence_enabled: boolean
-    pool_advanced: PoolAdvancedConfig | null
     failover_rules: FailoverRulesConfig | null
     config: ProviderConfig | null
   }>,
@@ -143,14 +139,6 @@ export async function updateProvider(
 ): Promise<ProviderWithEndpointsSummary> {
   const response = await client.patch<ProviderWithEndpointsSummary>(`/api/admin/providers/${providerId}`, data, requestOptions)
   cache.delete(`providers:detail:${providerId}`)
-  if ('pool_advanced' in data) {
-    cache.delete('pool:overview')
-    for (const kind of ['keys', 'scores']) {
-      const prefix = `pool:${kind}:${providerId}`
-      cache.delete(prefix)
-      cache.deleteByPrefix(`${prefix}:`)
-    }
-  }
   return normalizeProviderSummary(response.data)
 }
 
@@ -180,7 +168,6 @@ export async function createProvider(
     request_timeout?: number | null
     proxy?: ProxyConfig | null
     codex_fingerprint_convergence_enabled?: boolean
-    pool_advanced?: PoolAdvancedConfig | null
     failover_rules?: FailoverRulesConfig | null
     config?: ProviderConfig | null
   }
@@ -236,7 +223,7 @@ export interface TestModelRequest {
   endpoint_id?: string
   message?: string
   api_format?: string
-  mode?: 'global' | 'direct' | 'pool'
+  mode?: 'global' | 'direct'
   apply_model_mapping?: boolean
   mapped_model_name?: string
   request_headers?: Record<string, unknown>
@@ -283,7 +270,7 @@ export async function testModel(
  */
 export interface TestModelFailoverRequest {
   provider_id: string
-  mode: 'global' | 'direct' | 'pool'
+  mode: 'global' | 'direct'
   model_name: string
   failover_models?: string[]
   api_key_ids?: string[]

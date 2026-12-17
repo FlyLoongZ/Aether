@@ -3,7 +3,6 @@ import { setI18nLocale } from '@/i18n'
 import { getCodexResetCountdown, getOAuthExpiresCountdown } from '@/composables/useCountdownTimer'
 import { CONDITION_OP_OPTIONS } from '@/features/providers/components/endpoint-rule-condition'
 import { formatModelMappingRequestScope } from '../modelMappingScope'
-import { parseProviderKeyBatchImport } from '../providerKeyBatchImport'
 import { getOAuthRefreshFeedback } from '../oauthRefreshFeedback'
 import { getOAuthStatusDisplayWithFallback } from '../providerKeyStatus'
 
@@ -16,7 +15,6 @@ describe('provider locale switching', () => {
     await setI18nLocale('en-US')
     expect(CONDITION_OP_OPTIONS[0].label).toBe('Equals')
     expect(formatModelMappingRequestScope(undefined)).toBe('All requests')
-    expect(parseProviderKeyBatchImport('invalid entry').errors[0].message).toBe('Expected format: Name----Key')
   })
 
   it('keeps server error details verbatim while translating refresh feedback', async () => {

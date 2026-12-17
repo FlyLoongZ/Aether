@@ -404,7 +404,6 @@ export const enMessages = {
     'models.management.batch.partialFailure': '{count} models failed to sync: {details}',
     'models.management.batch.catalogMissingPrice': 'The online catalog did not provide a price configuration',
     'nav.routing': 'Routing',
-    'nav.pool': 'Pool',
     'nav.standaloneKeys': 'Standalone keys',
     'nav.walletManagement': 'Wallets',
     'nav.billingManagement': 'Plans',

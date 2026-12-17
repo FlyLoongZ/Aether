@@ -56,15 +56,6 @@
               </h3>
               <div class="flex flex-wrap items-center justify-end gap-2">
                 <Button
-                  v-if="endpoints.length > 0 && provider.provider_type === 'custom'"
-                  variant="outline"
-                  size="sm"
-                  class="h-9"
-                  @click="keyBatchImportDialogOpen = true"
-                >
-                  <ListPlus class="mr-1.5 h-3.5 w-3.5" /> {{ t('ui.bulkImport') }}
-                </Button>
-                <Button
                   v-if="endpoints.length > 0"
                   variant="outline"
                   size="sm"
@@ -354,16 +345,6 @@
     @saved="handleKeyChanged"
   />
 
-  <ProviderKeyBatchImportDialog
-    v-if="open && keyBatchImportDialogOpen && provider?.provider_type === 'custom'"
-    :open="keyBatchImportDialogOpen"
-    :provider-id="provider.id"
-    :provider-name="provider.name"
-    :available-api-formats="availableKeyApiFormats"
-    @close="keyBatchImportDialogOpen = false"
-    @saved="handleKeyChanged"
-  />
-
   <!-- OAuth 账号对话框 -->
   <OAuthAccountDialog
     v-if="open && oauthAccountDialogOpen && provider"
@@ -455,7 +436,6 @@ import { ref, watch, computed, nextTick } from 'vue'
 import {
   Plus,
   Key,
-  ListPlus,
   Loader2,
   GripVertical,
 } from '@lucide/vue'
@@ -491,7 +471,6 @@ import AlertDialog from '@/components/common/AlertDialog.vue'
 import AntigravityQuotaDialog from '@/features/providers/components/AntigravityQuotaDialog.vue'
 import FailoverRulesDialog from '@/features/providers/components/FailoverRulesDialog.vue'
 import ProviderDetailHeader from '@/features/providers/components/ProviderDetailHeader.vue'
-import ProviderKeyBatchImportDialog from '@/features/providers/components/ProviderKeyBatchImportDialog.vue'
 import ProviderKeyActionCluster from '@/features/providers/components/ProviderKeyActionCluster.vue'
 import ProviderKeyIdentityBlock from '@/features/providers/components/ProviderKeyIdentityBlock.vue'
 import ProviderMonthlyQuotaCard from '@/features/providers/components/ProviderMonthlyQuotaCard.vue'
@@ -645,7 +624,6 @@ const endpointDialogOpen = ref(false)
 
 // 密钥相关状态
 const keyFormDialogOpen = ref(false)
-const keyBatchImportDialogOpen = ref(false)
 const keyPermissionsDialogOpen = ref(false)
 const oauthAccountDialogOpen = ref(false)
 const oauthKeyEditDialogOpen = ref(false)
@@ -735,7 +713,6 @@ const multiplierSaving = ref(false)
 const hasBlockingDialogOpen = computed(() =>
   endpointDialogOpen.value ||
   keyFormDialogOpen.value ||
-  keyBatchImportDialogOpen.value ||
   keyPermissionsDialogOpen.value ||
   oauthAccountDialogOpen.value ||
   oauthKeyEditDialogOpen.value ||
@@ -886,7 +863,6 @@ watch(
       // 重置所有对话框状态
       endpointDialogOpen.value = false
       keyFormDialogOpen.value = false
-      keyBatchImportDialogOpen.value = false
       keyPermissionsDialogOpen.value = false
       oauthAccountDialogOpen.value = false
       oauthKeyEditDialogOpen.value = false

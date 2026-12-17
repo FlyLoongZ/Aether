@@ -44,7 +44,6 @@ const MODEL_TEST_BEARER_INHERITS_PROVIDER_FORMATS = new Set([
 
 const MODEL_TEST_DIAGNOSTIC_LABELS: Record<string, string> = {
   get key_model_not_allowed() { return t('ui.skippedThisKeyDoesNotAllowTheCurrentModel') },
-  get pool_account_blocked() { return t('ui.theAccountIsInvalidReauthorizeItToContinue') },
 }
 
 export function normalizeModelTestStringList(values: string[] | null | undefined): string[] {

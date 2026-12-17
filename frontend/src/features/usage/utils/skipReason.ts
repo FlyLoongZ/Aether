@@ -62,15 +62,6 @@ export const CANDIDATE_SKIP_REASON_LABELS: Record<string, string> = {
   transport_proxy_unsupported: '不支持该代理',
   transport_snapshot_missing: '缺少传输快照',
 
-  // —— 号池（pool）相关 ——
-  pool_group_exhausted: '号池已无可用账号',
-  pool_account_blocked: '号池账号已被封禁',
-  pool_account_exhausted: '号池账号额度已耗尽',
-  pool_active_probe_sealed: '号池探测中，暂不分配',
-  pool_cooldown: '号池账号冷却中',
-  pool_cost_limit_reached: '号池费用已达上限',
-  get pool_key_lease_busy() { return translate('ui.poolAccountsAreBusyWithOtherRequests') },
-  pool_score_member_missing: '号池评分成员缺失',
 }
 
 /**

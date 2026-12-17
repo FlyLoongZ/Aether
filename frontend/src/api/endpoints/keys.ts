@@ -204,7 +204,7 @@ export async function clearOAuthInvalid(keyId: string): Promise<{ message: strin
 }
 
 /**
- * 重置 Key 的当前周期统计起点（Codex 号池）
+ * 重置 Key 的当前周期统计起点（Codex 周期额度）
  */
 export async function resetProviderKeyCycleStats(keyId: string): Promise<{
   message: string

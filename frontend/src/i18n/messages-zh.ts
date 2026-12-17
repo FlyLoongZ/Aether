@@ -402,7 +402,6 @@ export const zhMessages = {
     'models.management.batch.partialFailure': '{count} 个模型同步失败：{details}',
     'models.management.batch.catalogMissingPrice': '在线目录未提供价格配置',
     'nav.routing': '调度策略',
-    'nav.pool': '号池管理',
     'nav.standaloneKeys': '独立密钥',
     'nav.walletManagement': '钱包管理',
     'nav.billingManagement': '套餐管理',

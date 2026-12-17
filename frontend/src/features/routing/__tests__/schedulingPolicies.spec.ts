@@ -115,8 +115,6 @@ describe('strategy-scoped scheduling policies', () => {
       provider_enabled_overrides: { 'provider-a': false, 'provider-b': true },
       provider_priority_overrides: { 'provider-a': 2 },
       key_priority_overrides_by_format: { 'openai:chat': { 'key-a': 1 } },
-      pool_priority_overrides: { 'pool-a': 3 },
-      pool_policy_overrides: { 'pool-a': { scheduling_presets: [{ preset: 'cache_affinity', enabled: true }] } },
     }
     const saved = writeSchedulingPolicies(config, [entry])
     expect(saved.rules).toHaveLength(1)

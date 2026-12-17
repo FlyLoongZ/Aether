@@ -187,14 +187,6 @@ import {
   getStatusColorClass,
   getDisplayStatus,
 } from '../utils/traceAttemptDisplay'
-import {
-  buildPoolGroupVisibleAttempts,
-  buildPoolParticipatedCandidates,
-  extractPoolGroupId,
-  makeAttemptKey,
-  TIMELINE_STATUS,
-} from '../utils/poolTrace'
-
 const props = defineProps<{
   requestId?: string | null
   /** 外部传入的状态码，用于覆盖 trace.final_status 的判断 */
@@ -205,7 +197,7 @@ const props = defineProps<{
   requestApiFormat?: string | null
   /** 用量和费用数据 */
   usageData?: TraceUsageData | null
-  /** 请求元数据（用于号池调度组装） */
+  /** 请求元数据（用于详情面板展示） */
   requestMetadata?: Record<string, unknown> | null
   /** 已获取的追踪数据；传入时不再内部拉取 */
   traceData?: RequestTrace | null
@@ -247,6 +239,18 @@ let tracePollTimer: ReturnType<typeof setTimeout> | null = null
 const traceLoads = new Map<string, Promise<void>>()
 let traceLoadGeneration = 0
 const TRACE_POLL_INTERVAL_MS = 1000
+
+const TIMELINE_STATUS: CandidateRecord['status'][] = [
+  'success',
+  'failed',
+  'skipped',
+  'cancelled',
+  'pending',
+  'streaming',
+  'available',
+  'unused',
+  'stream_interrupted',
+]
 
 const STATUS_PRIORITY: Record<string, number> = {
   available: 0,
@@ -315,58 +319,6 @@ const rawTimeline = computed<CandidateRecord[]>(() => {
   return allTraceCandidates.value.filter(c => c.status !== 'skipped')
 })
 
-const schedulingAudit = computed<Record<string, unknown> | null>(() => {
-  const metadata = props.requestMetadata
-  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return null
-  const raw = metadata.scheduling_audit
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  return raw as Record<string, unknown>
-})
-
-const poolAttemptCandidates = computed<CandidateRecord[]>(() => {
-  const auditAttempts = schedulingAudit.value?.attempts
-  return buildPoolParticipatedCandidates(
-    rawTimeline.value,
-    auditAttempts,
-    props.requestId,
-  )
-})
-
-const poolAttemptsByGroup = computed<Map<string, CandidateRecord[]>>(() => {
-  const grouped = new Map<string, CandidateRecord[]>()
-  for (const attempt of poolAttemptCandidates.value) {
-    const groupId =
-      extractPoolGroupId(attempt)
-      || String(attempt.provider_id || '').trim()
-      || '__pool_group__'
-    const existing = grouped.get(groupId)
-    if (existing) {
-      existing.push(attempt)
-    } else {
-      grouped.set(groupId, [attempt])
-    }
-  }
-  return grouped
-})
-
-const poolAttemptKeySet = computed<Set<string>>(() => {
-  return new Set(
-    poolAttemptCandidates.value.map((item) => makeAttemptKey(item.candidate_index, item.retry_index)),
-  )
-})
-
-const timeline = computed<CandidateRecord[]>(() => {
-  if (poolAttemptCandidates.value.length === 0) return rawTimeline.value
-  return rawTimeline.value.filter(
-    (candidate) => !poolAttemptKeySet.value.has(makeAttemptKey(candidate.candidate_index, candidate.retry_index)),
-  )
-})
-
-const normalizeProviderIdentity = (value: unknown): string => {
-  if (typeof value !== 'string') return ''
-  return value.trim().toLowerCase()
-}
-
 const buildProviderGroups = (items: CandidateRecord[]): TraceNodeGroup[] => {
   const groups: TraceNodeGroup[] = []
   let currentGroup: TraceNodeGroup | null = null
@@ -402,7 +354,6 @@ const buildProviderGroups = (items: CandidateRecord[]): TraceNodeGroup[] => {
       endIndex: candidate.candidate_index,
       hasConversion: candidate.extra_data?.needs_conversion === true,
       providerApiFormat: candidate.extra_data?.provider_api_format || null,
-      isPoolGroup: false,
     }
     groups.push(currentGroup)
   })
@@ -412,74 +363,7 @@ const buildProviderGroups = (items: CandidateRecord[]): TraceNodeGroup[] => {
 
 // 将相同 Provider 的所有请求合并为组（同提供商的 Key 放在子节点）
 const groupedTimeline = computed<TraceNodeGroup[]>(() => {
-  const providerGroups = buildProviderGroups(timeline.value.filter(isParticipatedCandidate))
-  if (poolAttemptsByGroup.value.size === 0) {
-    return providerGroups
-  }
-
-  const poolProviderIds = new Set<string>()
-  const poolProviderNames = new Set<string>()
-  const poolGroups: TraceNodeGroup[] = []
-
-  for (const [groupId, attemptsRaw] of poolAttemptsByGroup.value.entries()) {
-    const attempts = [...attemptsRaw].sort(compareBySchedulingOrder)
-    if (attempts.length === 0) continue
-
-    const visibleAttempts = buildPoolGroupVisibleAttempts(attempts)
-    if (visibleAttempts.length === 0) continue
-
-    const poolPrimaryStatus = visibleAttempts.reduce((best, current) => {
-      const bestPriority = STATUS_PRIORITY[best] ?? 0
-      const currentStatus = getDisplayStatus(current)
-      const currentPriority = STATUS_PRIORITY[currentStatus] ?? 0
-      return currentPriority > bestPriority ? currentStatus : best
-    }, getDisplayStatus(visibleAttempts[0]))
-
-    const successAttempt = visibleAttempts.find((item) => item.status === 'success')
-    const poolPrimary =
-      successAttempt || visibleAttempts[visibleAttempts.length - 1] || visibleAttempts[0]
-    const startIndex = Math.min(...attempts.map(item => item.candidate_index))
-    const endIndex = Math.max(...attempts.map(item => item.candidate_index))
-
-    poolGroups.push({
-      id: `pool:${groupId}`,
-      providerName: getProviderDisplayName(poolPrimary, { allowAuthTypeFallback: false }),
-      primary: poolPrimary,
-      primaryStatus: poolPrimaryStatus,
-      allAttempts: visibleAttempts,
-      retryCount: Math.max(0, visibleAttempts.length - 1),
-      totalLatency: visibleAttempts.reduce((sum, item) => sum + (item.latency_ms || 0), 0),
-      startIndex,
-      endIndex,
-      hasConversion: visibleAttempts.some((item) => item.extra_data?.needs_conversion === true),
-      providerApiFormat: null,
-      isPoolGroup: true,
-    })
-
-    for (const attempt of attempts) {
-      const providerId = String(attempt.provider_id || '').trim()
-      if (providerId) poolProviderIds.add(providerId)
-      const providerName = normalizeProviderIdentity(attempt.provider_name)
-      if (providerName) poolProviderNames.add(providerName)
-    }
-  }
-
-  const dedupedProviderGroups = providerGroups.filter((group) => {
-    const sameProviderById = group.allAttempts.some((attempt) => {
-      const providerId = String(attempt.provider_id || '').trim()
-      return providerId !== '' && poolProviderIds.has(providerId)
-    })
-    if (sameProviderById) return false
-
-    const groupName = normalizeProviderIdentity(group.primary.provider_name || group.providerName)
-    if (groupName && poolProviderNames.has(groupName)) return false
-
-    return true
-  })
-
-  const allGroups = [...poolGroups, ...dedupedProviderGroups]
-  allGroups.sort((a, b) => a.startIndex - b.startIndex)
-  return allGroups
+  return buildProviderGroups(rawTimeline.value.filter(isParticipatedCandidate))
 })
 
 // 格式转换分界点索引（首个 hasConversion=true 的 group index）

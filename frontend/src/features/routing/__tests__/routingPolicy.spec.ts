@@ -12,7 +12,6 @@ import {
   normalizeStickyKeyAttempts,
   parseBillingMultiplier,
   resolveModelKeyPriorityOverride,
-  setDefaultPoolPriorityOverrides,
   setDefaultProviderPriorityOverrides,
   setModelKeyPriorityOverridesForFormat,
   upsertModelSchedulingRule,
@@ -124,18 +123,6 @@ describe('routingPolicy', () => {
       'provider-a': 0,
       'provider-b': 2,
     })
-  })
-
-  it('stores pool priority overrides separately from key overrides', () => {
-    const next = setDefaultPoolPriorityOverrides(createEmptyRoutingGroupConfig(), {
-      'provider-pool': 3,
-    })
-
-    const policy = getDefaultModelPolicy(next)
-    expect(policy.pool_priority_overrides).toEqual({
-      'provider-pool': 3,
-    })
-    expect(policy.key_priority_overrides).toEqual({})
   })
 
   it('defaults sticky key attempts to 2 and normalizes invalid values', () => {

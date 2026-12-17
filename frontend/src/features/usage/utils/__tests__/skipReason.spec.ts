@@ -33,7 +33,6 @@ describe('candidate skip reason formatting', () => {
       'key_circuit_open',
       'key_health_score_zero',
       'key_rpm_exhausted',
-      'pool_key_lease_busy',
       'provider_concurrency_limit_reached',
       'provider_key_concurrency_limit_reached',
       'provider_quota_blocked',

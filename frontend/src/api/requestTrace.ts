@@ -100,18 +100,6 @@ export interface CandidateRecord {
     needs_conversion?: boolean
     provider_api_format?: string | null
     proxy?: CandidateProxy | null
-    pool_selection?: {
-      reason: string
-      cost_soft_threshold?: number | boolean | null
-      cost_window_usage?: number | null
-      cost_limit?: number | null
-    } | null
-    pool_skip?: {
-      type: string
-      cooldown_reason?: string | null
-      cooldown_ttl?: number | null
-      cost_window_usage?: number | null
-    } | null
     upstream_response?: CandidateResponseBoundary
     image_progress?: ImageProgress | null
   }
