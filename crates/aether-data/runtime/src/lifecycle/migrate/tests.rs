@@ -1719,6 +1719,7 @@ fn pending_migrations_from_applied_skips_versions_already_applied() {
             20261215000000,
             20261216000000,
             20261217000000,
+            20261218000000,
         ]
     );
 }
