@@ -580,24 +580,6 @@ pub fn normalize_payment_currency(value: &str, field: &str) -> Result<String, St
     Ok(trimmed.to_ascii_uppercase())
 }
 
-/// Return the exchange rate to persist and settle with.
-/// USD is the canonical accounting currency, so a configured conversion rate
-/// must never be applied to USD-denominated values.
-pub fn effective_payment_exchange_rate(
-    pay_currency: &str,
-    configured_rate: f64,
-) -> Result<f64, String> {
-    let currency = normalize_payment_currency(pay_currency, "pay_currency")?;
-    if !configured_rate.is_finite() || configured_rate <= 0.0 {
-        return Err("usd_exchange_rate must be finite and positive".to_string());
-    }
-    Ok(if currency == "USD" {
-        1.0
-    } else {
-        configured_rate
-    })
-}
-
 // ---------------------------------------------------------------------------
 // Timeline sampling
 // ---------------------------------------------------------------------------
@@ -676,18 +658,6 @@ pub fn normalize_optional_api_key_concurrent_limit(
         return Err("concurrent_limit 必须是非负整数".to_string());
     }
     Ok(value)
-}
-
-const MAX_STRIPE_CLIENT_SECRET_BYTES: usize = 1024;
-
-pub fn normalize_stripe_client_secret(value: &str) -> Option<&str> {
-    let value = value.trim();
-    (!value.is_empty()
-        && value.len() <= MAX_STRIPE_CLIENT_SECRET_BYTES
-        && value.starts_with("pi_")
-        && value.contains("_secret_")
-        && !value.chars().any(char::is_control))
-    .then_some(value)
 }
 
 // ---------------------------------------------------------------------------

@@ -868,16 +868,6 @@ pub fn build_admin_monitoring_cache_flush_success_response(
     .into_response()
 }
 
-pub fn admin_monitoring_cache_provider_not_found_response(provider_id: &str) -> Response<Body> {
-    (
-        http::StatusCode::NOT_FOUND,
-        Json(json!({
-            "detail": format!("未找到 provider {provider_id} 的缓存亲和性记录")
-        })),
-    )
-        .into_response()
-}
-
 pub fn build_admin_monitoring_model_mapping_delete_success_response(
     deleted_count: usize,
 ) -> Response<Body> {

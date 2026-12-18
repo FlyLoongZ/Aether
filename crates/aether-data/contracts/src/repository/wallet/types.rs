@@ -831,8 +831,6 @@ const WALLET_CHECKOUT_SAFE_EPAY_PARAM_KEYS: &[&str] = &[
     "sign_type",
     "sign",
 ];
-pub const WALLET_RECHARGE_CHECKOUT_CLAIM_LEASE_SECS: u64 = 120;
-
 /// Project a stored payment-order response before it is persisted in
 /// `payment_orders.gateway_response`.
 ///

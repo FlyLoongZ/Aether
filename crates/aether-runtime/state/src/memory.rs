@@ -819,17 +819,6 @@ impl MemoryRuntimeBackend {
             .insert(member.to_string())
     }
 
-    pub(crate) fn set_add_nowait(&self, key: &str, member: &str) -> bool {
-        let Ok(mut sets) = self.sets.try_lock() else {
-            return false;
-        };
-        prune_memory_key(&mut sets, key, Instant::now());
-        sets.entry(key.to_string())
-            .or_default()
-            .members
-            .insert(member.to_string())
-    }
-
     pub(crate) async fn set_remove(&self, key: &str, member: &str) -> bool {
         let mut sets = self.sets.lock().await;
         prune_memory_key(&mut sets, key, Instant::now());

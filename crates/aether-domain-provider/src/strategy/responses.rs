@@ -11,8 +11,6 @@ use serde_json::json;
 
 pub const ADMIN_PROVIDER_STRATEGY_DATA_UNAVAILABLE_DETAIL: &str =
     "Admin provider strategy data unavailable";
-pub const ADMIN_PROVIDER_STRATEGY_STATS_DATA_UNAVAILABLE_DETAIL: &str =
-    "Admin provider strategy stats data unavailable";
 
 pub fn admin_provider_strategy_data_unavailable_response(detail: &str) -> Response<Body> {
     build_proxy_error_response(

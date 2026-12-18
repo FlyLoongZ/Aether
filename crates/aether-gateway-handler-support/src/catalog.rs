@@ -1794,23 +1794,6 @@ pub fn provider_key_status_snapshot_payload(
     admin_provider_status_snapshot_safe_json(Some(&Value::Object(snapshot)))
 }
 
-pub fn provider_key_health_summary(
-    key: &StoredProviderCatalogKey,
-) -> (
-    f64,
-    i64,
-    Option<String>,
-    bool,
-    serde_json::Map<String, serde_json::Value>,
-) {
-    provider_key_health_summary_with_circuit_predicate(key, |value| {
-        value
-            .get("open")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false)
-    })
-}
-
 pub fn provider_key_health_summary_at(
     key: &StoredProviderCatalogKey,
     now_unix_secs: u64,

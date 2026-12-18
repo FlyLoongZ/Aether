@@ -161,12 +161,6 @@ impl std::fmt::Debug for AdminProviderKeyUpdateRequest {
 pub type AdminProviderKeyUpdatePatch = AdminTypedObjectPatch<AdminProviderKeyUpdateRequest>;
 
 #[derive(Debug, Deserialize)]
-pub struct AdminProviderKeyBatchUpdateRequest {
-    pub key_ids: Vec<String>,
-    pub patch: serde_json::Value,
-}
-
-#[derive(Debug, Deserialize)]
 pub struct AdminProviderKeyBatchDeleteRequest {
     pub ids: Vec<String>,
 }

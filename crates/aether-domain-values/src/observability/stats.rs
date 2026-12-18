@@ -292,20 +292,6 @@ impl AdminStatsUsageFilter {
 }
 
 impl AdminStatsTimeSeriesBucket {
-    pub fn add_usage(&mut self, item: &StoredRequestUsageAudit) {
-        self.total_requests = self.total_requests.saturating_add(1);
-        self.input_tokens = self.input_tokens.saturating_add(item.input_tokens);
-        self.output_tokens = self.output_tokens.saturating_add(item.output_tokens);
-        self.cache_creation_tokens = self
-            .cache_creation_tokens
-            .saturating_add(item.cache_creation_input_tokens);
-        self.cache_read_tokens = self
-            .cache_read_tokens
-            .saturating_add(item.cache_read_input_tokens);
-        self.total_cost += item.total_cost_usd;
-        self.total_response_time_ms += item.response_time_ms.unwrap_or(0) as f64;
-    }
-
     pub fn merge(&mut self, other: &Self) {
         self.total_requests = self.total_requests.saturating_add(other.total_requests);
         self.input_tokens = self.input_tokens.saturating_add(other.input_tokens);
@@ -410,30 +396,6 @@ impl AdminStatsTimeRange {
             end_date,
             tz_offset_minutes,
         }))
-    }
-
-    pub fn resolve_required(
-        query: Option<&str>,
-        start_key: &str,
-        end_key: &str,
-    ) -> Result<Self, String> {
-        let tz_offset_minutes = parse_tz_offset_minutes(query)?;
-        let start_date = query_param_value(query, start_key)
-            .ok_or_else(|| format!("{start_key} is required"))
-            .and_then(|value| parse_naive_date(start_key, &value))?;
-        let end_date = query_param_value(query, end_key)
-            .ok_or_else(|| format!("{end_key} is required"))
-            .and_then(|value| parse_naive_date(end_key, &value))?;
-
-        if start_date > end_date {
-            return Err(format!("{start_key} must be <= {end_key}"));
-        }
-
-        Ok(Self {
-            start_date,
-            end_date,
-            tz_offset_minutes,
-        })
     }
 
     pub fn to_unix_bounds(&self) -> Option<(u64, u64)> {

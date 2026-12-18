@@ -1352,27 +1352,6 @@ pub fn next_same_key_retry_index(
 
 const CODEX_WEBSOCKET_RATE_LIMITS_REPORT_CONTEXT_FIELD: &str = "codex_websocket_rate_limits";
 
-pub fn error_body_indicates_quota_exhaustion(error_body: Option<&str>) -> bool {
-    let body = error_body.unwrap_or_default().to_ascii_lowercase();
-    [
-        "quota exhausted",
-        "quota_exhausted",
-        "quota exceeded",
-        "quota_exceeded",
-        "insufficient_quota",
-        "resource exhausted",
-        "resource has been exhausted",
-        "resource_exhausted",
-        "usage_limit_reached",
-        "limit_reached",
-        "quota limit reached",
-        "credits exhausted",
-        "insufficient credits",
-    ]
-    .iter()
-    .any(|marker| body.contains(marker))
-}
-
 pub fn bearer_access_token(authorization: &str) -> Option<&str> {
     let mut parts = authorization.split_ascii_whitespace();
     let scheme = parts.next()?;

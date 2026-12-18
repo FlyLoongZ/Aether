@@ -69,12 +69,6 @@ impl RuntimeState {
         }
     }
 
-    pub fn set_add_local_nowait(&self, key: &str, member: &str) -> bool {
-        match self.backend.as_ref() {
-            RuntimeStateBackend::Memory(memory) => memory.set_add_nowait(key, member),
-        }
-    }
-
     pub fn namespace_key(&self, raw_key: &str) -> String {
         let _ = self;
         raw_key.to_string()

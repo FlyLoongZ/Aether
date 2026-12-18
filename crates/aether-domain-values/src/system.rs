@@ -794,19 +794,6 @@ pub fn parse_admin_system_config_array<T: DeserializeOwned>(
         .collect()
 }
 
-pub fn parse_admin_system_config_optional_object<T: DeserializeOwned>(
-    root: &Map<String, Value>,
-    field_name: &str,
-) -> Result<Option<ParsedAdminSystemConfigObject<T>>, (http::StatusCode, Value)> {
-    let Some(value) = root.get(field_name) else {
-        return Ok(None);
-    };
-    if value.is_null() {
-        return Ok(None);
-    }
-    parse_admin_system_config_object(value.clone(), field_name).map(Some)
-}
-
 pub fn parse_admin_system_config_nested_array<T: DeserializeOwned>(
     parent: &Map<String, Value>,
     field_name: &str,

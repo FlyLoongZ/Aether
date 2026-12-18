@@ -1287,46 +1287,6 @@ pub(crate) fn provider_quota_snapshot_exhausted_decision(
     Some(exhausted)
 }
 
-pub fn provider_quota_usage_ratio(key: &StoredProviderCatalogKey) -> Option<f64> {
-    key.status_snapshot
-        .as_ref()
-        .and_then(Value::as_object)
-        .and_then(|snapshot| snapshot.get("quota"))
-        .and_then(Value::as_object)
-        .and_then(|quota| provider_json_f64(quota.get("usage_ratio")))
-}
-
-pub fn provider_quota_reset_seconds(key: &StoredProviderCatalogKey) -> Option<f64> {
-    key.status_snapshot
-        .as_ref()
-        .and_then(Value::as_object)
-        .and_then(|snapshot| snapshot.get("quota"))
-        .and_then(Value::as_object)
-        .and_then(|quota| provider_json_f64(quota.get("reset_seconds")))
-}
-
-pub fn provider_account_blocked(key: &StoredProviderCatalogKey) -> bool {
-    key.oauth_invalid_reason.as_deref().is_some_and(|reason| {
-        let normalized = reason.trim().to_ascii_lowercase();
-        !normalized.is_empty()
-            && [
-                "banned",
-                "forbidden",
-                "blocked",
-                "suspend",
-                "deactivated",
-                "disabled",
-                "verification",
-                "workspace",
-                "受限",
-                "封",
-                "禁",
-            ]
-            .iter()
-            .any(|hint| normalized.contains(hint))
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::{

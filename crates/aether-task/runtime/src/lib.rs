@@ -381,11 +381,6 @@ impl Default for TaskSupervisor {
     }
 }
 
-/// A fresh run id for an on-demand or fire-and-forget task.
-pub fn build_task_run_id() -> String {
-    Uuid::new_v4().to_string()
-}
-
 /// The runtime-KV key an admin writes to ask a running task to stop.
 pub fn task_cancel_kv_key(run_id: &str) -> String {
     format!("task_runtime:run:{run_id}:cancel")
