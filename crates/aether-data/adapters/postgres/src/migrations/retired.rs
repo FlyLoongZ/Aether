@@ -7,9 +7,9 @@
 //!
 //! Keep the list sorted and unique; the validation path binary-searches it.
 //!
-//! Retiring a migration also means the baseline must still produce its effect
-//! for a database that never applied it: see
-//! `schema/drivers/postgres/baseline/006_retired_migration_effects.sql` for the
+//! Retiring a migration also means the executable baseline must still produce
+//! its effect for a database that never applied it: see
+//! `adapters/postgres/migrations/20260403000000_baseline.sql` for the
 //! consolidated DDL, and the note on each version below for migrations whose
 //! effect is instead produced by a later migration that stays.
 pub(super) const RETIRED_MIGRATION_VERSIONS: &[i64] = &[

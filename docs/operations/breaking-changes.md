@@ -119,8 +119,9 @@ a default.
   `crates/aether-data/runtime/schema/logical`,
   `crates/aether-data/runtime/schema/generated`,
   `crates/aether-data/runtime/schema/overrides`, and `compose_schema.sh` are removed.
-  Baseline and bootstrap SQL are maintained directly as ordered fragments under
-  `crates/aether-data/runtime/schema/drivers/postgres` and
+  The baseline SQL is maintained directly in
+  `crates/aether-data/adapters/postgres/migrations/20260403000000_baseline.sql`;
+  the bootstrap snapshot remains an ordered fragment set under
   `crates/aether-data/runtime/schema/bootstrap/postgres`.
 - The legacy `enabled` boolean mirrors on `providers`, `provider_endpoints`,
   `models`, and `global_models` are dropped. `is_active` was already the only

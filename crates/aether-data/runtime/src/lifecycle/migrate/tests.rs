@@ -652,7 +652,7 @@ fn every_json_column_is_declared_jsonb_and_normalized_by_migration() {
 fn management_tokens_json_columns_are_normalized_to_jsonb_in_postgres_schema_paths() {
     // The normalization lives in the baseline now: the retired
     // 20260510000000_normalize_management_token_jsonb conversion moved into
-    // `006_retired_migration_effects.sql` so upgraded databases still get it.
+    // the executable baseline migration so upgraded databases still get it.
     let baseline_migration = POSTGRES_MIGRATOR
         .iter()
         .find(|migration| migration.version == 20260403000000)
@@ -670,12 +670,6 @@ fn management_tokens_json_columns_are_normalized_to_jsonb_in_postgres_schema_pat
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("allowed_ips jsonb,"));
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("permissions jsonb,"));
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("jsonb_array_length(allowed_ips)"));
-
-    let driver_schema =
-        include_str!("../../../schema/drivers/postgres/baseline/001_types_and_tables.sql");
-    assert!(driver_schema.contains("allowed_ips jsonb,"));
-    assert!(driver_schema.contains("permissions jsonb,"));
-    assert!(driver_schema.contains("jsonb_array_length(allowed_ips)"));
 }
 
 #[test]
@@ -693,10 +687,6 @@ fn api_key_ip_rules_is_jsonb_in_postgres_schema_paths() {
     assert!(baseline_migration.contains("ALTER COLUMN ip_rules TYPE jsonb USING ip_rules::jsonb"));
 
     assert!(EMPTY_DATABASE_SNAPSHOT_SQL.contains("ip_rules jsonb,"));
-
-    let driver_schema =
-        include_str!("../../../schema/drivers/postgres/baseline/001_types_and_tables.sql");
-    assert!(driver_schema.contains("ip_rules jsonb,"));
 }
 
 #[test]
@@ -743,7 +733,7 @@ fn normalized_endpoint_formats_do_not_require_unique_provider_format_pairs() {
 }
 
 #[test]
-fn split_baseline_sources_match_executable_migrations() {
+fn bootstrap_sources_match_embedded_snapshot() {
     fn schema_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("schema")
     }
@@ -772,10 +762,6 @@ fn split_baseline_sources_match_executable_migrations() {
         output
     }
 
-    assert_eq!(
-        include_str!("../../../../adapters/postgres/migrations/20260403000000_baseline.sql"),
-        compose_manifest("drivers/postgres/baseline/manifest.txt")
-    );
     assert_eq!(
         EMPTY_DATABASE_SNAPSHOT_SQL,
         compose_manifest("bootstrap/postgres/manifest.txt")

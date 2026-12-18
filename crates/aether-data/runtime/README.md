@@ -22,8 +22,7 @@ Test-only in-memory repositories live in the sibling `../memory` crate
 | `src/lifecycle/migrate.rs` and `src/lifecycle/migrate/*` | Migration entry points and the Postgres snapshot bootstrap adapter. |
 | `src/lifecycle/backfill.rs` | Backfill entry points and backfill discovery. |
 | `../adapters/postgres/migrations` | Executable `sqlx` migrations owned and embedded by each adapter crate. |
-| `schema` | Schema fragment workspace used to assemble the baseline migration and bootstrap snapshot. |
-| `schema/drivers/postgres` | Human-maintained driver fragments composed into the executable baseline migration. |
+| `schema` | Bootstrap schema fragment workspace used to assemble the empty-database snapshot. |
 | `schema/bootstrap/postgres` | Postgres bootstrap fragments, seed rows, and SQLx search-path footer. `build.rs` composes them into the runtime embedded artifact. |
 | `backfills/postgres` | Executable backfill SQL grouped by driver. |
 
@@ -97,18 +96,15 @@ Moving their physical files does not change SQLx migration versions or deployed
 database history because SQLx records migration version and checksum, not the
 workspace source path.
 
-The large baseline SQL files are maintained as ordered fragments under
-`schema/drivers/postgres`. The executable baseline migration
-`../adapters/postgres/migrations/20260403000000_baseline.sql` must stay byte-for-byte
-equal to the composition of `schema/drivers/postgres/baseline/manifest.txt`;
-`src/lifecycle/migrate/tests.rs` enforces that equality. The bootstrap snapshot is
-composed automatically by `build.rs` from `schema/bootstrap/postgres/manifest.txt`.
+The executable baseline migration
+`../adapters/postgres/migrations/20260403000000_baseline.sql` is edited directly;
+there is no fragment copy to keep in sync. The bootstrap snapshot is composed
+automatically by `build.rs` from `schema/bootstrap/postgres/manifest.txt`.
 
 There is no logical-schema compiler or generated SQL directory. When adding a
 table:
 
-1. Update `schema/drivers/postgres` and the executable baseline migration together,
-   preserving the composition order in `manifest.txt`.
+1. Update the executable baseline migration directly.
 2. Update `schema/bootstrap/postgres` when the empty-database snapshot changes;
    `build.rs` rebuilds the embedded artifact.
 3. Add a new incremental migration under `../adapters/postgres/migrations` for
