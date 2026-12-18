@@ -3,8 +3,6 @@ import { normalizeRoutingFailoverPolicy, type RoutingFailoverPolicy } from './ro
 export type RoutingPriorityMode = 'provider'
 export type RoutingSchedulingMode = 'fixed_order' | 'cache_affinity' | 'load_balance'
 export type RoutingRulePhase = 'client_request' | 'provider_request'
-export type RoutingSortingScope = 'unified' | 'per_model'
-
 /** 首个候选（粘性 Key）的总尝试次数默认值：失败后同 Key 重试 1 次 */
 export const DEFAULT_STICKY_KEY_ATTEMPTS = 2
 
@@ -236,15 +234,6 @@ export function setDefaultProviderPriorityOverrides(
   })
 }
 
-export function setDefaultKeyPriorityOverrides(
-  config: RoutingGroupConfig,
-  overrides: Record<string, number>,
-): RoutingGroupConfig {
-  return upsertDefaultModelPolicy(config, {
-    key_priority_overrides: normalizePriorityOverrides(overrides),
-  })
-}
-
 export function setModelProviderPriorityOverrides(
   config: RoutingGroupConfig,
   model: string,
@@ -261,34 +250,8 @@ export function setModelProviderPriorityOverrides(
   })
 }
 
-export function setModelKeyPriorityOverrides(
-  config: RoutingGroupConfig,
-  model: string,
-  overrides: Record<string, number>,
-): RoutingGroupConfig {
-  const normalizedModel = model.trim() || DEFAULT_ROUTING_POLICY_MODEL
-  if (normalizedModel === DEFAULT_ROUTING_POLICY_MODEL) {
-    return setDefaultKeyPriorityOverrides(config, overrides)
-  }
-  return upsertModelPolicy(config, {
-    ...getModelPolicy(config, normalizedModel),
-    model: normalizedModel,
-    key_priority_overrides: normalizePriorityOverrides(overrides),
-  })
-}
-
 export function normalizeRoutingApiFormatKey(apiFormat: string): string {
   return apiFormat.trim().toLowerCase()
-}
-
-export function getModelKeyPriorityOverridesForFormat(
-  config: RoutingGroupConfig,
-  model: string,
-  apiFormat: string,
-): Record<string, number> {
-  const policy = getModelPolicy(config, model)
-  const format = normalizeRoutingApiFormatKey(apiFormat)
-  return { ...(policy.key_priority_overrides_by_format[format] ?? {}) }
 }
 
 /**
@@ -447,60 +410,6 @@ export function upsertModelSchedulingRule(
     next.rules.push(rule)
   }
   return next
-}
-
-export function removeModelSchedulingRule(config: RoutingGroupConfig, model: string): RoutingGroupConfig {
-  const ruleId = modelSchedulingRuleId(model)
-  const next = normalizeRoutingGroupConfig(config)
-  next.rules = next.rules.filter(rule => rule.id !== ruleId)
-  return next
-}
-
-export function removeGeneratedModelSchedulingRules(config: RoutingGroupConfig): RoutingGroupConfig {
-  const next = normalizeRoutingGroupConfig(config)
-  next.rules = next.rules.filter(rule => !isGeneratedModelSchedulingRule(rule) && !isGeneratedSchedulingPolicyRule(rule))
-  return next
-}
-
-export function setRoutingSortingScope(
-  config: RoutingGroupConfig,
-  scope: RoutingSortingScope,
-): RoutingGroupConfig {
-  if (scope === 'per_model') return normalizeRoutingGroupConfig(config)
-
-  const next = removeGeneratedModelSchedulingRules(config)
-  next.model_policies = next.model_policies
-    .filter(policy => policy.model === DEFAULT_ROUTING_POLICY_MODEL)
-  return next
-}
-
-export function removePerModelRoutingConfig(
-  config: RoutingGroupConfig,
-  model: string,
-): RoutingGroupConfig {
-  return removeModelSchedulingRule(removeModelPolicy(config, model), model)
-}
-
-export function copyPerModelRoutingConfig(
-  config: RoutingGroupConfig,
-  sourceConfig: RoutingGroupConfig,
-  sourceModel: string,
-  targetModel: string,
-): RoutingGroupConfig {
-  const source = sourceModel.trim()
-  const target = targetModel.trim()
-  if (!source || !target || source === target) return normalizeRoutingGroupConfig(config)
-
-  const sourcePolicy = getModelPolicy(sourceConfig, source)
-  const sourceScheduling = getModelScheduling(sourceConfig, source)
-  const next = upsertModelPolicy(config, {
-    ...sourcePolicy,
-    model: target,
-  })
-  return upsertModelSchedulingRule(next, target, {
-    priority_mode: sourceScheduling.priority_mode,
-    scheduling_mode: sourceScheduling.scheduling_mode,
-  })
 }
 
 export function savePerModelRoutingConfig(

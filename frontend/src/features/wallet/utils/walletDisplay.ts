@@ -198,54 +198,6 @@ export function paymentStatusBadge(status: string | null | undefined) {
   return 'secondary'
 }
 
-export function refundModeLabel(mode: string | null | undefined): string {
-  const labels: Record<string, string> = {
-    get original_channel() { return translate('ui.originalRouteRefund') },
-    get offline_payout() { return translate('ui.offlineTransfer') },
-  }
-  if (!mode) return '-'
-  if (getI18nLocale() === 'en-US') {
-    const englishLabels: Record<string, string> = {
-      original_channel: 'Original channel',
-      offline_payout: 'Offline payout',
-    }
-    return englishLabels[mode] || mode
-  }
-  return labels[mode] || mode
-}
-
-export function refundStatusLabel(status: string | null | undefined): string {
-  const labels: Record<string, string> = {
-    get pending_approval() { return translate('ui.pendingApproval') },
-    get approved() { return translate('ui.approved') },
-    get processing() { return translate('ui.processing694b71b') },
-    get succeeded() { return translate('site.home.status.completed') },
-    get failed() { return translate('ui.failed7e9ef4d') },
-    get cancelled() { return translate('ui.canceled') },
-  }
-  if (!status) return translate('chart.unknown')
-  if (getI18nLocale() === 'en-US') {
-    const englishLabels: Record<string, string> = {
-      pending_approval: 'Pending approval',
-      approved: 'Approved',
-      processing: 'Processing',
-      succeeded: 'Succeeded',
-      failed: 'Failed',
-      cancelled: 'Cancelled',
-    }
-    return englishLabels[status] || status
-  }
-  return labels[status] || status
-}
-
-export function refundStatusBadge(status: string | null | undefined) {
-  if (status === 'succeeded') return 'success'
-  if (status === 'processing') return 'outline'
-  if (status === 'pending_approval' || status === 'approved') return 'secondary'
-  if (status === 'failed' || status === 'cancelled') return 'destructive'
-  return 'secondary'
-}
-
 export function ownerTypeLabel(ownerType: 'user' | 'api_key') {
   return ownerType === 'user' ? translate('ui.userWallet') : translate('nav.standaloneKeys')
 }

@@ -190,21 +190,6 @@ export async function deleteProviderOpsConfig(
 }
 
 /**
- * 执行指定操作
- */
-export async function executeAction(
-  providerId: string,
-  actionType: ProviderActionType,
-  request?: ExecuteActionRequest
-): Promise<ActionResultResponse> {
-  const response = await client.post<ActionResultResponse>(
-    `${BASE_URL}/providers/${providerId}/actions/${actionType}`,
-    request || {}
-  )
-  return response.data
-}
-
-/**
  * 获取余额（优先返回缓存，后台异步刷新）
  * @param providerId Provider ID
  * @param refresh 是否触发后台刷新（默认 true）
