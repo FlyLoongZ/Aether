@@ -8,8 +8,6 @@ pub use retry::RetryPolicy;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
-use uuid::Uuid;
-
 mod definition;
 pub mod journal;
 pub mod registry;
