@@ -30,10 +30,9 @@ use aether_gateway_data::GatewayDataState;
 use super::{
     spawn_audit_cleanup_worker, spawn_db_maintenance_worker,
     spawn_fixed_provider_reconciliation_task, spawn_oauth_token_refresh_worker,
-    spawn_pending_cleanup_worker, spawn_pool_monitor_worker, spawn_pool_quota_probe_worker,
-    spawn_provider_checkin_worker, spawn_stats_aggregation_worker,
-    spawn_stats_hourly_aggregation_worker, spawn_usage_cleanup_worker,
-    spawn_wallet_daily_usage_aggregation_worker,
+    spawn_pending_cleanup_worker, spawn_pool_monitor_worker, spawn_provider_checkin_worker,
+    spawn_stats_aggregation_worker, spawn_stats_hourly_aggregation_worker,
+    spawn_usage_cleanup_worker, spawn_wallet_daily_usage_aggregation_worker,
 };
 
 #[tokio::test]
@@ -82,15 +81,6 @@ async fn spawn_pool_monitor_worker_skips_when_postgres_unavailable() {
         .expect("gateway state should build")
         .with_data_state_for_tests(GatewayDataState::disabled());
     assert!(spawn_pool_monitor_worker(state).is_none());
-}
-
-#[tokio::test]
-async fn spawn_pool_quota_probe_worker_skips_when_provider_catalog_unavailable() {
-    let state = AppState::new()
-        .expect("gateway state should build")
-        .with_data_state_for_tests(GatewayDataState::disabled());
-
-    assert!(spawn_pool_quota_probe_worker(state).is_none());
 }
 
 #[tokio::test]

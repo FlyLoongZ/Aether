@@ -684,14 +684,6 @@ impl aether_gateway_maintenance_core::host::MaintenanceHost for AppState {
         self.data.has_provider_catalog_writer()
     }
 
-    fn pool_scores_readable(&self) -> bool {
-        self.data.has_pool_score_reader()
-    }
-
-    fn pool_scores_writable(&self) -> bool {
-        self.data.has_pool_score_writer()
-    }
-
     async fn system_config_bool(
         &self,
         key: &str,
@@ -805,69 +797,10 @@ impl aether_gateway_maintenance_core::host::MaintenanceHost for AppState {
             .map_err(GatewayError::into_contract_error)
     }
 
-    async fn pool_member_scores(
-        &self,
-        query: &aether_data_contracts::repository::pool_scores::GetPoolMemberScoresByIdsQuery,
-    ) -> Result<
-        Vec<aether_data_contracts::repository::pool_scores::StoredPoolMemberScore>,
-        aether_contracts::ContractError,
-    > {
-        self.data
-            .get_pool_member_scores_by_ids(query)
-            .await
-            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
-    }
-
-    async fn upsert_pool_member_score(
-        &self,
-        row: aether_data_contracts::repository::pool_scores::UpsertPoolMemberScore,
-    ) -> Result<
-        Option<aether_data_contracts::repository::pool_scores::StoredPoolMemberScore>,
-        aether_contracts::ContractError,
-    > {
-        self.data
-            .upsert_pool_member_score(row)
-            .await
-            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
-    }
-
     fn foreground_requests_in_flight(&self) -> usize {
         self.request_concurrency_snapshot()
             .map(|snapshot| snapshot.in_flight)
             .unwrap_or(0)
-    }
-
-    async fn pool_member_scores_page(
-        &self,
-        query: &aether_data_contracts::repository::pool_scores::ListPoolMemberScoresQuery,
-    ) -> Result<
-        Vec<aether_data_contracts::repository::pool_scores::StoredPoolMemberScore>,
-        aether_contracts::ContractError,
-    > {
-        self.data
-            .list_pool_member_scores(query)
-            .await
-            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
-    }
-
-    async fn mark_pool_member_probe_in_progress(
-        &self,
-        attempt: aether_data_contracts::repository::pool_scores::PoolMemberProbeAttempt,
-    ) -> Result<usize, aether_contracts::ContractError> {
-        self.data
-            .mark_pool_member_probe_in_progress(attempt)
-            .await
-            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
-    }
-
-    async fn record_pool_member_probe_result(
-        &self,
-        result: aether_data_contracts::repository::pool_scores::PoolMemberProbeResult,
-    ) -> Result<usize, aether_contracts::ContractError> {
-        self.data
-            .record_pool_member_probe_result(result)
-            .await
-            .map_err(|err| aether_contracts::ContractError::Internal(err.to_string()))
     }
 
     async fn force_local_oauth_refresh_entry(

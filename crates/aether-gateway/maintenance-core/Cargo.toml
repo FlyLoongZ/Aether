@@ -25,8 +25,6 @@ aether-data.workspace = true
 aether-data-contracts.workspace = true
 aether-gateway-data.workspace = true
 # The pool-score rebuild borrows the planner's scorer rather than carrying a copy.
-aether-ai-planner.workspace = true
-aether-provider-pool.workspace = true
 aether-provider-transport.workspace = true
 async-trait.workspace = true
 aether-runtime-state.workspace = true

@@ -1891,7 +1891,7 @@ async fn observed_refresh_failure_rejects_credential_generation_mismatch() {
 }
 
 #[tokio::test]
-async fn codex_runtime_invalid_is_not_auto_removed_before_newer_success() {
+async fn codex_runtime_invalid_is_kept_before_newer_success() {
     let initial_config = json!({
         "provider_type": "codex",
         "refresh_token": "refresh-stable",
@@ -1904,9 +1904,6 @@ async fn codex_runtime_invalid_is_not_auto_removed_before_newer_success() {
         .expect("provider should load")
         .pop()
         .expect("provider should exist");
-    provider.config = Some(json!({
-        "pool_advanced": {"auto_remove_banned_keys": true}
-    }));
     repository
         .update_provider(&provider)
         .await
@@ -1973,9 +1970,6 @@ async fn codex_observed_terminal_refresh_failure_is_persisted_without_auto_remov
         .expect("provider should load")
         .pop()
         .expect("provider should exist");
-    provider.config = Some(json!({
-        "pool_advanced": {"auto_remove_banned_keys": true}
-    }));
     repository
         .update_provider(&provider)
         .await
@@ -2025,49 +2019,4 @@ async fn codex_observed_terminal_refresh_failure_is_persisted_without_auto_remov
             .and_then(|codex| codex.get("oauth_state_request_id")),
         Some(&json!("01900000-0000-7000-8000-000000000010"))
     );
-}
-
-#[tokio::test]
-async fn codex_runtime_account_block_is_still_auto_removed() {
-    let initial_config = json!({
-        "provider_type": "codex",
-        "refresh_token": "refresh-stable",
-        "expires_at": 4102444800_u64
-    });
-    let (state, repository, _) = codex_oauth_state(&initial_config, "access-current");
-    let mut provider = repository
-        .list_providers_by_ids(&["provider-1".to_string()])
-        .await
-        .expect("provider should load")
-        .pop()
-        .expect("provider should exist");
-    provider.config = Some(json!({
-        "pool_advanced": {"auto_remove_banned_keys": true}
-    }));
-    repository
-        .update_provider(&provider)
-        .await
-        .expect("provider config should persist");
-    state.clear_provider_transport_snapshot_cache();
-    let transport = state
-        .read_provider_transport_snapshot("provider-1", "endpoint-1", "key-1")
-        .await
-        .expect("transport should load")
-        .expect("transport should exist");
-
-    assert!(state
-        .mark_provider_transport_oauth_invalid_fenced(
-            &transport,
-            "[ACCOUNT_BLOCK] account deactivated",
-            Some(1_000),
-            Some("01900000-0000-7000-8000-000000000010"),
-            None,
-        )
-        .await
-        .expect("account block should persist and auto-remove"));
-    assert!(repository
-        .list_keys_by_ids(&["key-1".to_string()])
-        .await
-        .expect("key lookup should succeed")
-        .is_empty());
 }

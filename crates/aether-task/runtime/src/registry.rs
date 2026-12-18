@@ -20,9 +20,6 @@ pub const TASK_KEY_MODEL_FETCH_WORKER: &str = "model.fetch.worker";
 pub const TASK_KEY_CODEX_CLIENT_PROFILE: &str = "maintenance.codex.client.profile";
 pub const TASK_KEY_XAI_CLIENT_PROFILE: &str = "maintenance.xai.client.profile";
 pub const TASK_KEY_PROVIDER_QUOTA_RESET: &str = "provider.quota.reset.worker";
-pub const TASK_KEY_ACCOUNT_SELF_CHECK: &str = "account.self_check.worker";
-pub const TASK_KEY_POOL_SCORE_REBUILD: &str = "pool.score.rebuild.worker";
-pub const TASK_KEY_POOL_QUOTA_PROBE: &str = "pool.quota.probe.worker";
 pub const TASK_KEY_POOL_MONITOR: &str = "pool.monitor.worker";
 pub const TASK_KEY_AUDIT_CLEANUP: &str = "maintenance.audit.cleanup";
 pub const TASK_KEY_DB_MAINTENANCE: &str = "maintenance.database";
@@ -106,30 +103,6 @@ const TASK_DEFINITIONS: &[TaskDefinition] = &[
         TASK_KEY_PROVIDER_QUOTA_RESET,
         TaskKind::Scheduled,
         "daily",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_ACCOUNT_SELF_CHECK,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_POOL_SCORE_REBUILD,
-        TaskKind::Scheduled,
-        "interval",
-        true,
-        true,
-        RETRY_ONCE,
-    ),
-    TaskDefinition::new(
-        TASK_KEY_POOL_QUOTA_PROBE,
-        TaskKind::Scheduled,
-        "interval",
         true,
         true,
         RETRY_ONCE,

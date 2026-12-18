@@ -7,15 +7,12 @@
 //! task leases and everything else that needs `AppState`, and its `runtime.rs` is now module
 //! declarations plus re-exports that point back here.
 
-pub mod account_self_check;
 pub mod env;
 pub mod fixed_provider_reconciliation;
 pub mod host;
 
 pub use fixed_provider_reconciliation::perform_fixed_provider_reconciliation_once;
 pub mod oauth_token_refresh;
-pub mod pool_quota_probe;
-pub mod pool_quota_probe_coordinator;
 pub mod provider_checkin;
 pub mod provider_quota_alert;
 pub mod runners;
@@ -42,12 +39,7 @@ pub use runners::{
 
 pub use provider_quota_alert::{perform_provider_quota_alert_once, ProviderQuotaAlertRunSummary};
 
-pub use pool_quota_probe_coordinator::{
-    PoolQuotaProbeReplenishCoordinator, PoolQuotaProbeReplenishGuard,
-    PoolQuotaProbeReplenishSnapshot,
-};
 pub use provider_checkin::{perform_provider_checkin_once, ProviderCheckinRunSummary};
-pub mod pool_score_rebuild;
 
 mod audit_cleanup;
 mod cleanup_runs;

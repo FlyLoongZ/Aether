@@ -5,8 +5,7 @@ use aether_contracts::{
     ExecutionPlan, ExecutionTimeouts, RequestBody, EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEADER,
 };
 use aether_data_contracts::repository::provider_catalog::{
-    ProviderCatalogKeyOAuthCredentialCasDelete, ProviderCatalogKeyOAuthCredentialFence,
-    ProviderCatalogKeyOAuthRuntimeStateCasUpdate,
+    ProviderCatalogKeyOAuthCredentialFence, ProviderCatalogKeyOAuthRuntimeStateCasUpdate,
     ProviderCatalogUpstreamMetadataNamespaceExpectation,
 };
 use aether_domain_values::provider::quota as admin_provider_quota_pure;
@@ -18,10 +17,9 @@ use aether_gateway_handler_support::oauth_local_refresh::{
     local_oauth_request_uses_direct_client, local_oauth_transport_context_allows_reload,
     merge_local_oauth_refresh_failure_reason, merge_runtime_oauth_invalid_state,
     normalize_local_oauth_refresh_error_message, now_instant,
-    oauth_auth_config_refresh_token_fingerprint, oauth_invalid_reason_is_account_block,
-    oauth_metadata_refresh_token_fingerprint, provider_key_oauth_status_snapshot_update,
-    sync_provider_key_oauth_status_snapshot, LOCAL_OAUTH_RESPONSE_BODY_LIMIT_BYTES,
-    OAUTH_REFRESH_FAILED_PREFIX,
+    oauth_auth_config_refresh_token_fingerprint, oauth_metadata_refresh_token_fingerprint,
+    provider_key_oauth_status_snapshot_update, sync_provider_key_oauth_status_snapshot,
+    LOCAL_OAUTH_RESPONSE_BODY_LIMIT_BYTES, OAUTH_REFRESH_FAILED_PREFIX,
 };
 use aether_gateway_handler_support::provider_key_auth::provider_key_is_oauth_managed;
 use aether_runtime_state::RuntimeLockLease;
@@ -1067,39 +1065,12 @@ impl AppState {
                 continue;
             }
 
-            let delete_namespace_expectation =
-                is_codex.then(|| ProviderCatalogUpstreamMetadataNamespaceExpectation {
-                    namespace: "codex".to_string(),
-                    expected_value: next_codex.or(expected_codex),
-                });
-            let auto_removed = if admin_provider_quota_pure::provider_auto_remove_banned_keys(
-                transport.provider.config.as_ref(),
-            ) && (!is_codex
-                || oauth_invalid_reason_is_account_block(
-                    latest_key.oauth_invalid_reason.as_deref(),
-                ))
-                && admin_provider_quota_pure::should_auto_remove_oauth_invalid_key(
-                    &latest_key,
-                    None,
-                    true,
-                    now_unix_secs,
-                ) {
-                self.delete_provider_transport_oauth_credential_fenced(
-                    key_id,
-                    &expected_credential_fence,
-                    delete_namespace_expectation,
-                )
-                .await?
-            } else {
-                false
-            };
             let _ = self.invalidate_local_oauth_refresh_entry(key_id).await;
             tracing::info!(
                 key_id,
                 provider_id = %transport.provider.id,
                 provider_type,
                 updated = true,
-                auto_removed,
                 "gateway fenced OAuth invalidation persisted"
             );
             return Ok(true);
@@ -1256,40 +1227,6 @@ impl AppState {
             }
         }
         Ok(false)
-    }
-
-    async fn delete_provider_transport_oauth_credential_fenced(
-        &self,
-        key_id: &str,
-        expected: &ProviderTransportCredentialFence,
-        expected_upstream_metadata_namespace: Option<
-            ProviderCatalogUpstreamMetadataNamespaceExpectation,
-        >,
-    ) -> Result<bool, GatewayError> {
-        let deleted = self
-            .compare_and_delete_provider_catalog_key_oauth_credential(
-                &ProviderCatalogKeyOAuthCredentialCasDelete {
-                    key_id: key_id.to_string(),
-                    expected_encrypted_auth_config: Some(expected.encrypted_auth_config.clone()),
-                    expected_credential: expected.credential.clone(),
-                    expected_upstream_metadata_namespace,
-                },
-            )
-            .await?;
-        if !deleted {
-            return Ok(false);
-        }
-        let deleted_key_ids = [key_id.to_string()];
-        self.cleanup_deleted_provider_catalog_refs(
-            &expected.credential.provider_id,
-            false,
-            &[],
-            &deleted_key_ids,
-        )
-        .await?;
-        self.clear_provider_transport_snapshot_cache();
-        let _ = self.invalidate_local_oauth_refresh_entry(key_id).await;
-        Ok(true)
     }
 
     async fn persist_local_oauth_refresh_entry(
@@ -1598,7 +1535,7 @@ impl AppState {
         transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
         status_code: u16,
         body_excerpt: &str,
-        access_token_invalid_proven: bool,
+        _access_token_invalid_proven: bool,
         observation: CodexRuntimeOAuthObservation<'_>,
     ) -> Result<bool, GatewayError> {
         let key_id = transport.key.id.trim();
@@ -1751,29 +1688,6 @@ impl AppState {
                 continue;
             }
 
-            let auto_removed = if admin_provider_quota_pure::provider_auto_remove_banned_keys(
-                transport.provider.config.as_ref(),
-            ) && oauth_invalid_reason_is_account_block(
-                latest_key.oauth_invalid_reason.as_deref(),
-            )
-                && admin_provider_quota_pure::should_auto_remove_oauth_invalid_key(
-                    &latest_key,
-                    None,
-                    access_token_invalid_proven,
-                    now_unix_secs,
-                ) {
-                self.delete_provider_transport_oauth_credential_fenced(
-                    key_id,
-                    &expected_credential_fence,
-                    Some(ProviderCatalogUpstreamMetadataNamespaceExpectation {
-                        namespace: "codex".to_string(),
-                        expected_value: Some(next_codex),
-                    }),
-                )
-                .await?
-            } else {
-                false
-            };
             let _ = self.invalidate_local_oauth_refresh_entry(key_id).await;
             tracing::info!(
                 key_id,
@@ -1782,10 +1696,9 @@ impl AppState {
                 request_started_at_unix_ms = observation.request_started_at_unix_ms,
                 request_order_id,
                 updated = true,
-                auto_removed,
                 "gateway observed local OAuth refresh failure state persisted"
             );
-            return Ok(auto_removed);
+            return Ok(false);
         }
         Ok(false)
     }
@@ -1795,7 +1708,7 @@ impl AppState {
         transport: &aether_provider_transport::GatewayProviderTransportSnapshot,
         status_code: u16,
         body_excerpt: &str,
-        access_token_invalid_proven: bool,
+        _access_token_invalid_proven: bool,
     ) -> Result<bool, GatewayError> {
         let key_id = transport.key.id.trim();
         if key_id.is_empty() {
@@ -1926,56 +1839,14 @@ impl AppState {
             }
         }
 
-        let should_auto_remove = admin_provider_quota_pure::provider_auto_remove_banned_keys(
-            transport.provider.config.as_ref(),
-        )
-            && admin_provider_quota_pure::should_auto_remove_oauth_invalid_key(
-                &latest_key,
-                None,
-                access_token_invalid_proven,
-                now_unix_secs,
-            );
-        let auto_removed = if !should_auto_remove {
-            false
-        } else if let Some(expected_credential_fence) = expected_credential_fence {
-            self.delete_provider_transport_oauth_credential_fenced(
-                key_id,
-                &expected_credential_fence,
-                None,
-            )
-            .await?
-        } else if !transport
-            .provider
-            .provider_type
-            .trim()
-            .eq_ignore_ascii_case("codex")
-        {
-            self.clear_provider_transport_snapshot_cache();
-            if self.delete_provider_catalog_key(key_id).await? {
-                let deleted_key_ids = [key_id.to_string()];
-                self.cleanup_deleted_provider_catalog_refs(
-                    &transport.provider.id,
-                    false,
-                    &[],
-                    &deleted_key_ids,
-                )
-                .await?;
-                let _ = self.invalidate_local_oauth_refresh_entry(key_id).await;
-                true
-            } else {
-                false
-            }
-        } else {
-            false
-        };
+        let auto_removed = false;
         tracing::info!(
             key_id = %key_id,
             provider_id = %transport.provider.id,
             provider_type = %transport.provider.provider_type,
             status_code,
             updated,
-            auto_removed,
-            cleared_provider_transport_snapshot_cache = updated || auto_removed,
+            cleared_provider_transport_snapshot_cache = updated,
             "gateway local oauth refresh failure state persisted"
         );
         Ok(auto_removed)

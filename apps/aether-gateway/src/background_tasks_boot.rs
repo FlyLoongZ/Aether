@@ -8,14 +8,13 @@
 
 use crate::cli_client_profile::spawn_worker as spawn_cli_client_profile_worker;
 use crate::maintenance::{
-    spawn_account_self_check_worker, spawn_audit_cleanup_worker, spawn_db_maintenance_worker,
+    spawn_audit_cleanup_worker, spawn_db_maintenance_worker,
     spawn_fixed_provider_reconciliation_task, spawn_gemini_file_mapping_cleanup_worker,
     spawn_oauth_token_refresh_worker, spawn_pending_cleanup_worker, spawn_pool_monitor_worker,
-    spawn_pool_quota_probe_worker, spawn_pool_score_rebuild_worker, spawn_provider_checkin_worker,
-    spawn_provider_quota_alert_worker, spawn_request_candidate_cleanup_worker,
-    spawn_stats_aggregation_worker, spawn_stats_hourly_aggregation_worker,
-    spawn_usage_cleanup_worker, spawn_usage_counter_flush_worker,
-    spawn_wallet_daily_usage_aggregation_worker,
+    spawn_provider_checkin_worker, spawn_provider_quota_alert_worker,
+    spawn_request_candidate_cleanup_worker, spawn_stats_aggregation_worker,
+    spawn_stats_hourly_aggregation_worker, spawn_usage_cleanup_worker,
+    spawn_usage_counter_flush_worker, spawn_wallet_daily_usage_aggregation_worker,
 };
 use crate::model_fetch::spawn_model_fetch_worker;
 use crate::state::AppState;
@@ -101,18 +100,6 @@ impl AppState {
         supervise_worker(
             aether_task_runtime::registry::TASK_KEY_POOL_MONITOR,
             spawn_pool_monitor_worker(background_state.clone()),
-        );
-        supervise_worker(
-            aether_task_runtime::registry::TASK_KEY_ACCOUNT_SELF_CHECK,
-            spawn_account_self_check_worker(background_state.clone()),
-        );
-        supervise_worker(
-            aether_task_runtime::registry::TASK_KEY_POOL_SCORE_REBUILD,
-            spawn_pool_score_rebuild_worker(background_state.clone()),
-        );
-        supervise_worker(
-            aether_task_runtime::registry::TASK_KEY_POOL_QUOTA_PROBE,
-            spawn_pool_quota_probe_worker(background_state.clone()),
         );
         supervise_worker(
             aether_task_runtime::registry::TASK_KEY_STATS_HOURLY_AGG,

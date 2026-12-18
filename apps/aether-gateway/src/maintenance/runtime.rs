@@ -5,29 +5,18 @@
 //! lives in `aether-gateway-maintenance-core`; the dependency direction is
 //! app → crate, never the reverse.
 
-#[path = "runtime/account_self_check.rs"]
-mod account_self_check;
 #[path = "runtime/cleanup_runs.rs"]
 mod cleanup_runs;
 #[path = "runtime/fixed_provider_reconciliation.rs"]
 mod fixed_provider_reconciliation;
-#[path = "runtime/pool_quota_probe.rs"]
-mod pool_quota_probe;
-#[path = "runtime/pool_score_rebuild.rs"]
-mod pool_score_rebuild;
 #[cfg(test)]
 #[path = "runtime/tests.rs"]
 mod tests;
 #[path = "runtime/workers.rs"]
 mod workers;
 
-pub(crate) use account_self_check::spawn_account_self_check_worker;
 pub(crate) use cleanup_runs::start_admin_system_purge_task;
 pub(crate) use fixed_provider_reconciliation::spawn_fixed_provider_reconciliation_task;
-pub(crate) use pool_quota_probe::{
-    spawn_pool_quota_probe_replenish_for_request, spawn_pool_quota_probe_worker,
-};
-pub(crate) use pool_score_rebuild::spawn_pool_score_rebuild_worker;
 pub(crate) use workers::*;
 
 /// Names the app still reaches through `crate::maintenance::…` but that only

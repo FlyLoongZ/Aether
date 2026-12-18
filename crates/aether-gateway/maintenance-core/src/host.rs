@@ -9,10 +9,6 @@
 //! methods, none of which names a data-layer type.
 
 use aether_contracts::ContractError;
-use aether_data_contracts::repository::pool_scores::{
-    GetPoolMemberScoresByIdsQuery, ListPoolMemberScoresQuery, PoolMemberProbeAttempt,
-    PoolMemberProbeResult, StoredPoolMemberScore, UpsertPoolMemberScore,
-};
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
     StoredProviderCatalogKeyMaintenanceSummary, StoredProviderCatalogProvider,
@@ -31,12 +27,10 @@ pub trait MaintenanceHost {
     // ---- capability gates -------------------------------------------------
     //
     // The workers ask these before doing anything: a process booted without a
-    // catalogue reader or without the pool-score tables should idle, not fail.
+    // catalogue reader should idle, not fail.
 
     fn catalog_readable(&self) -> bool;
     fn catalog_writable(&self) -> bool;
-    fn pool_scores_readable(&self) -> bool;
-    fn pool_scores_writable(&self) -> bool;
 
     /// A stored system-config boolean, with the worker's default for a missing key.
     async fn system_config_bool(&self, key: &str, default: bool) -> Result<bool, ContractError>;
@@ -98,36 +92,6 @@ pub trait MaintenanceHost {
         endpoint_id: &str,
         key_id: &str,
     ) -> Result<Option<GatewayProviderTransportSnapshot>, ContractError>;
-
-    // ---- pool scores ------------------------------------------------------
-
-    async fn pool_member_scores(
-        &self,
-        query: &GetPoolMemberScoresByIdsQuery,
-    ) -> Result<Vec<StoredPoolMemberScore>, ContractError>;
-
-    /// Returns whether a row was written, like the data layer's own call.
-    async fn upsert_pool_member_score(
-        &self,
-        row: UpsertPoolMemberScore,
-    ) -> Result<Option<StoredPoolMemberScore>, ContractError>;
-
-    async fn pool_member_scores_page(
-        &self,
-        query: &ListPoolMemberScoresQuery,
-    ) -> Result<Vec<StoredPoolMemberScore>, ContractError>;
-
-    /// Mark a probe as started, so a crashed probe is visible as "in progress".
-    async fn mark_pool_member_probe_in_progress(
-        &self,
-        attempt: PoolMemberProbeAttempt,
-    ) -> Result<usize, ContractError>;
-
-    /// Record the probe's answer; returns how many rows changed.
-    async fn record_pool_member_probe_result(
-        &self,
-        result: PoolMemberProbeResult,
-    ) -> Result<usize, ContractError>;
 
     // ---- OAuth refresh ----------------------------------------------------
 

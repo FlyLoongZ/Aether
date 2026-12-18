@@ -393,9 +393,6 @@ impl AppState {
             local_execution_runtime_miss_diagnostics: Arc::new(DashMap::new()),
             admin_monitoring_error_stats_reset_at: Arc::new(StdMutex::new(None)),
             provider_delete_tasks: Arc::new(StdMutex::new(HashMap::new())),
-            pool_quota_probe_replenish: Arc::new(
-                aether_gateway_maintenance_core::PoolQuotaProbeReplenishCoordinator::default(),
-            ),
             #[cfg(any(test, feature = "testkit"))]
             turnstile_siteverify_url_override: None,
             #[cfg(any(test, feature = "testkit"))]
@@ -595,11 +592,6 @@ impl AppState {
     }
 
     pub fn with_runtime_state(mut self, runtime_state: Arc<RuntimeState>) -> Self {
-        if !Arc::ptr_eq(&self.runtime_state, &runtime_state) {
-            self.pool_quota_probe_replenish = Arc::new(
-                aether_gateway_maintenance_core::PoolQuotaProbeReplenishCoordinator::default(),
-            );
-        }
         self.runtime_state = runtime_state;
         self.admin_security_blacklist_cache.clear();
         self.admin_security_whitelist_cache.clear();
@@ -1445,39 +1437,6 @@ impl AppState {
             aether_gateway_upstream_transport::transport::direct_reqwest_client_cache_metric_samples(),
         );
         samples.extend(self.upstream_target_admission.metric_samples());
-        let probe_replenish = self.pool_quota_probe_replenish.snapshot();
-        samples.extend([
-            MetricSample::new(
-                "pool_quota_probe_replenish_provider_capacity",
-                "Maximum providers with an active local request-triggered probe task.",
-                MetricKind::Gauge,
-                probe_replenish.capacity as u64,
-            ),
-            MetricSample::new(
-                "pool_quota_probe_replenish_active_providers",
-                "Providers with an active local request-triggered probe task.",
-                MetricKind::Gauge,
-                probe_replenish.active as u64,
-            ),
-            MetricSample::new(
-                "pool_quota_probe_replenish_started_total",
-                "Local request-triggered provider probe tasks admitted.",
-                MetricKind::Counter,
-                probe_replenish.started_total,
-            ),
-            MetricSample::new(
-                "pool_quota_probe_replenish_coalesced_total",
-                "Request triggers merged into an existing local provider probe task.",
-                MetricKind::Counter,
-                probe_replenish.coalesced_total,
-            ),
-            MetricSample::new(
-                "pool_quota_probe_replenish_capacity_rejected_total",
-                "Request-triggered probe tasks skipped because the local provider limit was reached.",
-                MetricKind::Counter,
-                probe_replenish.capacity_rejected_total,
-            ),
-        ]);
         samples.extend(aether_gateway_cache::candidate_page_cache_metric_samples());
         samples.extend(aether_runtime_state::stage_metrics::gateway_stage_metric_samples());
         samples.extend(self.fallback_metrics.metric_samples());

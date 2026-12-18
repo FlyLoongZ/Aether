@@ -479,8 +479,6 @@ pub struct AppState {
         Arc<DashMap<String, LocalExecutionRuntimeMissDiagnostic>>,
     pub(crate) admin_monitoring_error_stats_reset_at: Arc<StdMutex<Option<u64>>>,
     pub(crate) provider_delete_tasks: Arc<StdMutex<HashMap<String, LocalProviderDeleteTaskState>>>,
-    pub(crate) pool_quota_probe_replenish:
-        Arc<aether_gateway_maintenance_core::PoolQuotaProbeReplenishCoordinator>,
     #[cfg(any(test, feature = "testkit"))]
     pub(crate) turnstile_siteverify_url_override: Option<String>,
     #[cfg(any(test, feature = "testkit"))]

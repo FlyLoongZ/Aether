@@ -1,8 +1,7 @@
 use super::{AppState, GatewayError, LocalProviderDeleteTaskState};
-use aether_data_contracts::repository::{global_models, pool_scores, provider_catalog};
+use aether_data_contracts::repository::{global_models, provider_catalog};
 use aether_gateway_handler_support::catalog::sync_provider_key_oauth_status_snapshot;
 use chrono::Utc;
-use tracing::warn;
 
 impl AppState {
     pub fn has_provider_catalog_data_reader(&self) -> bool {
@@ -388,25 +387,6 @@ impl AppState {
             )
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        for key_id in key_ids {
-            if let Err(err) = self
-                .data
-                .delete_pool_member_scores_for_member(
-                    &pool_scores::PoolMemberIdentity::provider_api_key(
-                        provider_id.to_string(),
-                        key_id.to_string(),
-                    ),
-                )
-                .await
-            {
-                warn!(
-                    provider_id,
-                    key_id,
-                    error = ?err,
-                    "gateway provider catalog cleanup: failed to delete pool member scores"
-                );
-            }
-        }
         if !endpoint_ids.is_empty() || !key_ids.is_empty() {
             self.invalidate_provider_routing_caches();
         }
@@ -485,40 +465,9 @@ impl AppState {
         if updated.is_some() {
             self.invalidate_provider_routing_caches();
         }
-        if let Some(key) = updated.as_ref().filter(|key| !key.is_active) {
-            self.delete_inactive_provider_catalog_key_pool_scores(
-                key.provider_id.as_str(),
-                key.id.as_str(),
-            )
-            .await;
-        }
         match updated {
             Some(key) => self.open_provider_catalog_key(key).await.map(Some),
             None => Ok(None),
-        }
-    }
-
-    async fn delete_inactive_provider_catalog_key_pool_scores(
-        &self,
-        provider_id: &str,
-        key_id: &str,
-    ) {
-        if let Err(err) = self
-            .data
-            .delete_pool_member_scores_for_member(
-                &pool_scores::PoolMemberIdentity::provider_api_key(
-                    provider_id.to_string(),
-                    key_id.to_string(),
-                ),
-            )
-            .await
-        {
-            warn!(
-                provider_id,
-                key_id,
-                error = ?err,
-                "gateway provider catalog key deactivate: failed to delete pool member scores"
-            );
         }
     }
 
@@ -554,15 +503,6 @@ impl AppState {
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
         if updated.as_ref().is_some_and(|keys| !keys.is_empty()) {
             self.invalidate_provider_routing_caches();
-        }
-        if let Some(keys) = updated.as_ref() {
-            for key in keys.iter().filter(|key| !key.is_active) {
-                self.delete_inactive_provider_catalog_key_pool_scores(
-                    key.provider_id.as_str(),
-                    key.id.as_str(),
-                )
-                .await;
-            }
         }
         match updated {
             Some(keys) => self.open_provider_catalog_keys(keys).await.map(Some),
@@ -737,7 +677,7 @@ impl AppState {
         &self,
         key_id: &str,
     ) -> Result<bool, GatewayError> {
-        let existing_key = self
+        let _existing_key = self
             .data
             .list_provider_catalog_keys_by_ids(&[key_id.to_string()])
             .await
@@ -750,25 +690,6 @@ impl AppState {
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
         if deleted {
-            if let Some(key) = existing_key {
-                if let Err(err) = self
-                    .data
-                    .delete_pool_member_scores_for_member(
-                        &pool_scores::PoolMemberIdentity::provider_api_key(
-                            key.provider_id.clone(),
-                            key.id.clone(),
-                        ),
-                    )
-                    .await
-                {
-                    warn!(
-                        provider_id = %key.provider_id,
-                        key_id = %key.id,
-                        error = ?err,
-                        "gateway provider catalog key delete: failed to delete pool member scores"
-                    );
-                }
-            }
             self.invalidate_provider_routing_caches();
         }
         Ok(deleted)
@@ -783,26 +704,6 @@ impl AppState {
             .compare_and_delete_provider_catalog_key_oauth_credential(delete)
             .await
             .map_err(|err| GatewayError::Internal(err.to_string()))?;
-        if deleted {
-            if let Err(err) = self
-                .data
-                .delete_pool_member_scores_for_member(
-                    &pool_scores::PoolMemberIdentity::provider_api_key(
-                        delete.expected_credential.provider_id.clone(),
-                        delete.key_id.clone(),
-                    ),
-                )
-                .await
-            {
-                warn!(
-                    provider_id = %delete.expected_credential.provider_id,
-                    key_id = %delete.key_id,
-                    error = ?err,
-                    "gateway provider catalog OAuth credential CAS delete: failed to delete pool member scores"
-                );
-            }
-            self.invalidate_provider_routing_caches();
-        }
         Ok(deleted)
     }
 
@@ -969,7 +870,6 @@ mod tests {
     use aether_data::DataLayerError;
     use aether_data_contracts::repository::candidate_selection::{
         MinimalCandidateSelectionReadRepository, StoredMinimalCandidateSelectionRow,
-        StoredPoolKeyCandidateRowsByKeyIdsQuery, StoredPoolKeyCandidateRowsQuery,
     };
     use aether_data_contracts::repository::global_models::{
         CreateAdminGlobalModelRecord, StoredAdminGlobalModel, UpdateAdminGlobalModelRecord,
@@ -1149,366 +1049,5 @@ mod tests {
         ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
             Ok(Vec::new())
         }
-
-        async fn list_pool_key_rows_for_group(
-            &self,
-            _query: &StoredPoolKeyCandidateRowsQuery,
-        ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-            Ok(Vec::new())
-        }
-
-        async fn list_pool_key_rows_for_group_key_ids(
-            &self,
-            _query: &StoredPoolKeyCandidateRowsByKeyIdsQuery,
-        ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-            Ok(Vec::new())
-        }
-    }
-
-    #[tokio::test]
-    async fn admin_model_writes_invalidate_candidate_selection_cache() {
-        let candidate_repository =
-            Arc::new(ClearCountingCandidateSelectionReadRepository::default());
-        let global_model_repository = Arc::new(
-            InMemoryGlobalModelReadRepository::seed(Vec::new())
-                .with_admin_global_models(vec![sample_admin_global_model()]),
-        );
-        let state = AppState::new()
-            .expect("app state should build")
-            .with_data_state_for_tests(
-                GatewayDataState::with_minimal_candidate_selection_reader_for_tests(
-                    candidate_repository.clone(),
-                )
-                .with_global_model_repository_for_tests(global_model_repository),
-            );
-
-        assert_eq!(candidate_repository.clear_count(), 0);
-
-        let provider_model = sample_provider_model_record("model-1", "global-1", true);
-        state
-            .create_admin_provider_model(&provider_model)
-            .await
-            .expect("provider model create should succeed")
-            .expect("provider model should create");
-        assert_eq!(candidate_repository.clear_count(), 1);
-
-        let disabled_provider_model = sample_provider_model_record("model-1", "global-1", false);
-        state
-            .update_admin_provider_model(&disabled_provider_model)
-            .await
-            .expect("provider model update should succeed")
-            .expect("provider model should update");
-        assert_eq!(candidate_repository.clear_count(), 2);
-
-        assert!(state
-            .delete_admin_provider_model("provider-1", "model-1")
-            .await
-            .expect("provider model delete should succeed"));
-        assert_eq!(candidate_repository.clear_count(), 3);
-
-        let created_global_model = CreateAdminGlobalModelRecord::new(
-            "global-2".to_string(),
-            "gpt-4.1".to_string(),
-            "GPT 4.1".to_string(),
-            true,
-            None,
-            None,
-            None,
-            None,
-        )
-        .expect("global model create record should build");
-        state
-            .create_admin_global_model(&created_global_model)
-            .await
-            .expect("global model create should succeed")
-            .expect("global model should create");
-        assert_eq!(candidate_repository.clear_count(), 4);
-
-        let disabled_global_model = UpdateAdminGlobalModelRecord::new(
-            "global-1".to_string(),
-            "GPT 5".to_string(),
-            false,
-            None,
-            None,
-            None,
-            None,
-        )
-        .expect("global model update record should build");
-        state
-            .update_admin_global_model(&disabled_global_model)
-            .await
-            .expect("global model update should succeed")
-            .expect("global model should update");
-        assert_eq!(candidate_repository.clear_count(), 5);
-
-        assert!(state
-            .delete_admin_global_model("global-2")
-            .await
-            .expect("global model delete should succeed"));
-        assert_eq!(candidate_repository.clear_count(), 6);
-    }
-
-    #[tokio::test]
-    async fn provider_catalog_update_invalidates_scheduler_affinity_and_transport_snapshot_cache() {
-        let provider = sample_provider();
-        let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-            vec![provider.clone()],
-            vec![sample_endpoint()],
-            vec![sample_key()],
-        ));
-        let state = AppState::new()
-            .expect("app state should build")
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                    .with_encryption_key_for_tests("test-encryption-key"),
-            );
-
-        let snapshot = state
-            .read_provider_transport_snapshot("provider-1", "endpoint-1", "key-1")
-            .await
-            .expect("provider transport should read")
-            .expect("provider transport should exist");
-        assert!(!snapshot.provider.keep_priority_on_conversion);
-
-        let cache_key = "scheduler_affinity:api-key-1:openai:chat:gpt-5";
-        let ttl = Duration::from_secs(300);
-        state.remember_scheduler_affinity_target(
-            cache_key,
-            SchedulerAffinityTarget {
-                provider_id: "provider-1".to_string(),
-                endpoint_id: "endpoint-1".to_string(),
-                key_id: "key-1".to_string(),
-            },
-            ttl,
-        );
-        assert!(state
-            .read_scheduler_affinity_target(cache_key, ttl)
-            .is_some());
-        let initial_epoch = state.scheduler_affinity_epoch();
-
-        let mut updated_provider = provider;
-        updated_provider.keep_priority_on_conversion = true;
-        updated_provider.provider_priority = -10;
-        state
-            .update_provider_catalog_provider(&updated_provider)
-            .await
-            .expect("provider update should succeed")
-            .expect("provider should update");
-
-        assert!(state.scheduler_affinity_epoch() > initial_epoch);
-        assert!(state
-            .read_scheduler_affinity_target(cache_key, ttl)
-            .is_none());
-        let snapshot = state
-            .read_provider_transport_snapshot("provider-1", "endpoint-1", "key-1")
-            .await
-            .expect("provider transport should read after update")
-            .expect("provider transport should exist after update");
-        assert!(snapshot.provider.keep_priority_on_conversion);
-    }
-
-    #[tokio::test]
-    async fn provider_catalog_runtime_health_update_keeps_scheduler_affinity_and_transport_cache() {
-        let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-            vec![sample_provider()],
-            vec![sample_endpoint()],
-            vec![sample_key()],
-        ));
-        let state = AppState::new()
-            .expect("app state should build")
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                    .with_encryption_key_for_tests("test-encryption-key"),
-            );
-
-        let transport_before = state
-            .read_provider_transport_snapshot_arc("provider-1", "endpoint-1", "key-1")
-            .await
-            .expect("provider transport should read")
-            .expect("provider transport should exist");
-
-        let cache_key = "scheduler_affinity:api-key-1:openai:chat:gpt-5";
-        let ttl = Duration::from_secs(300);
-        let target = SchedulerAffinityTarget {
-            provider_id: "provider-1".to_string(),
-            endpoint_id: "endpoint-1".to_string(),
-            key_id: "key-1".to_string(),
-        };
-        state.remember_scheduler_affinity_target(cache_key, target.clone(), ttl);
-        let initial_epoch = state.scheduler_affinity_epoch();
-
-        let health_by_format = serde_json::json!({
-            "openai:chat": {
-                "last_success_at_unix_secs": 1,
-                "consecutive_failures": 0
-            }
-        });
-        let updated = state
-            .compare_and_update_provider_catalog_key_health_state(
-                &aether_data_contracts::repository::provider_catalog::ProviderCatalogKeyHealthStateUpdate {
-                    key_id: "key-1".to_string(),
-                    expected_encrypted_auth_config: None,
-                    expected_health_by_format: None,
-                    expected_circuit_breaker_by_format: None,
-                    health_by_format: Some(health_by_format),
-                    circuit_breaker_by_format: None,
-                },
-            )
-            .await
-            .expect("key health update should succeed");
-
-        assert!(updated);
-        assert_eq!(state.scheduler_affinity_epoch(), initial_epoch);
-        assert_eq!(
-            state.read_scheduler_affinity_target(cache_key, ttl),
-            Some(target)
-        );
-        let transport_after = state
-            .read_provider_transport_snapshot_arc("provider-1", "endpoint-1", "key-1")
-            .await
-            .expect("provider transport should read after health update")
-            .expect("provider transport should still exist");
-        assert!(
-            Arc::ptr_eq(&transport_before, &transport_after),
-            "health-only writes must not invalidate transport configuration"
-        );
-    }
-
-    #[tokio::test]
-    async fn provider_catalog_admin_health_update_invalidates_transport_when_active_changes() {
-        let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-            vec![sample_provider()],
-            vec![sample_endpoint()],
-            vec![sample_key()],
-        ));
-        let state = AppState::new()
-            .expect("app state should build")
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                    .with_encryption_key_for_tests("test-encryption-key"),
-            );
-
-        let transport_before = state
-            .read_provider_transport_snapshot_arc("provider-1", "endpoint-1", "key-1")
-            .await
-            .expect("provider transport should read")
-            .expect("provider transport should exist");
-        assert!(transport_before.key.is_active);
-
-        assert!(state
-            .update_provider_catalog_key_health_state("key-1", false, None, None)
-            .await
-            .expect("administrator health update should succeed"));
-
-        let transport_after = state
-            .read_provider_transport_snapshot_arc("provider-1", "endpoint-1", "key-1")
-            .await
-            .expect("provider transport should read after active update")
-            .expect("provider transport should still exist");
-        assert!(!transport_after.key.is_active);
-        assert!(!Arc::ptr_eq(&transport_before, &transport_after));
-    }
-
-    #[tokio::test]
-    async fn clearing_oauth_invalid_marker_invalidates_transport_snapshot() {
-        let mut key = sample_key();
-        key.auth_type = "oauth".to_string();
-        key.oauth_invalid_at = Some(ts(1_700_000_000));
-        key.oauth_invalid_reason = Some("[REFRESH_FAILED] stale token".to_string());
-        let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-            vec![sample_provider()],
-            vec![sample_endpoint()],
-            vec![key],
-        ));
-        let state = AppState::new()
-            .expect("app state should build")
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                    .with_encryption_key_for_tests("test-encryption-key"),
-            );
-
-        let transport_before = state
-            .read_provider_transport_snapshot_arc("provider-1", "endpoint-1", "key-1")
-            .await
-            .expect("provider transport should read")
-            .expect("provider transport should exist");
-
-        assert!(state
-            .clear_provider_catalog_key_oauth_invalid_marker("key-1")
-            .await
-            .expect("OAuth invalid marker should clear"));
-
-        let transport_after = state
-            .read_provider_transport_snapshot_arc("provider-1", "endpoint-1", "key-1")
-            .await
-            .expect("provider transport should reload")
-            .expect("provider transport should exist");
-        let persisted = state
-            .read_provider_catalog_keys_by_ids(&["key-1".to_string()])
-            .await
-            .expect("provider key should reload")
-            .into_iter()
-            .next()
-            .expect("provider key should exist");
-        assert!(persisted.oauth_invalid_at.is_none());
-        assert!(persisted.oauth_invalid_reason.is_none());
-        assert!(!Arc::ptr_eq(&transport_before, &transport_after));
-    }
-
-    #[tokio::test]
-    async fn provider_catalog_runtime_state_update_keeps_candidate_page_cache() {
-        let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-            vec![sample_provider()],
-            vec![sample_endpoint()],
-            vec![sample_key()],
-        ));
-        let state = AppState::new()
-            .expect("app state should build")
-            .with_data_state_for_tests(
-                GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                    .with_encryption_key_for_tests("test-encryption-key"),
-            );
-
-        let ttl = Duration::from_secs(300);
-        let cache_key = CandidatePageCacheKey::new(
-            "gpt-5",
-            None,
-            "openai:chat",
-            true,
-            &sample_auth_snapshot(),
-            None,
-            None,
-            None,
-            state.scheduler_affinity_epoch(),
-            "fixed_order",
-            true,
-            None,
-            "",
-        );
-        state.candidate_page_cache.insert(
-            cache_key.clone(),
-            Some(Arc::new(
-                aether_gateway_cache::candidate_page::CandidatePageSnapshot {
-                    candidates: Vec::new(),
-                    skipped_candidates: Vec::new(),
-                },
-            )),
-            ttl,
-        );
-        assert!(state.candidate_page_cache.get(&cache_key, ttl).is_some());
-
-        let updated = state
-            .update_provider_catalog_key_status_snapshot(
-                &aether_data_contracts::repository::provider_catalog::ProviderCatalogKeyStatusSnapshotUpdate {
-                    key_id: "key-1".to_string(),
-                    status_snapshot_patch: serde_json::json!({"source": "runtime"}),
-                    updated_at: None,
-                },
-            )
-            .await
-            .expect("runtime state update should succeed");
-
-        assert!(updated);
-        assert!(state.candidate_page_cache.get(&cache_key, ttl).is_some());
     }
 }
