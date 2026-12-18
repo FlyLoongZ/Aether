@@ -1,18 +1,12 @@
-use super::pool_score::build_provider_key_pool_score_upsert;
 use crate::host::ProviderHost;
 use crate::oauth::duplicates::{
     find_duplicate_provider_oauth_key, release_provider_oauth_account_locks,
 };
 use crate::oauth::errors::build_internal_control_error_response;
-use crate::pool::config::admin_provider_pool_config;
-use crate::pure::{provider_key_pool_score_id, provider_key_pool_score_scope};
 use crate::shared::key_write::build_provider_catalog_key_admin_cas_update;
 use aether_admin_api::AdminAppState;
 use aether_contracts::instant_from_unix_secs_or_now;
 use aether_contracts::{ContractError, ProxySnapshot};
-use aether_data_contracts::repository::pool_scores::{
-    GetPoolMemberScoresByIdsQuery, PoolMemberIdentity,
-};
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
@@ -396,7 +390,6 @@ pub async fn create_provider_oauth_catalog_key<H: ProviderHost + ?Sized>(
     let created = state.create_provider_catalog_key(&record).await?;
     if let Some(key) = created.as_ref() {
         let _ = state.invalidate_local_oauth_refresh_entry(&key.id).await;
-        seed_provider_oauth_pool_score(state, provider_id, key, now_unix_secs).await;
     }
     Ok(created)
 }
@@ -466,75 +459,8 @@ pub async fn update_existing_provider_oauth_catalog_key<H: ProviderHost + ?Sized
         .await?;
     if let Some(key) = persisted.as_ref() {
         let _ = state.invalidate_local_oauth_refresh_entry(&key.id).await;
-        seed_provider_oauth_pool_score(state, &existing_key.provider_id, key, now_unix_secs).await;
     }
     Ok(persisted)
-}
-
-pub async fn seed_provider_oauth_pool_score<H: ProviderHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
-    provider_id: &str,
-    key: &StoredProviderCatalogKey,
-    now_unix_secs: u64,
-) {
-    let provider_id = provider_id.to_string();
-    let provider = match state
-        .read_provider_catalog_providers_by_ids(std::slice::from_ref(&provider_id))
-        .await
-    {
-        Ok(mut providers) => providers.pop(),
-        Err(_) => {
-            tracing::debug!(
-                provider_id = %provider_id,
-                key_id = %key.id,
-                "gateway provider oauth provisioning: failed to read provider for pool score seed"
-            );
-            return;
-        }
-    };
-    let Some(provider) = provider else {
-        return;
-    };
-    let Some(pool_config) = admin_provider_pool_config(&provider) else {
-        return;
-    };
-    if !key.is_active || key.provider_id != provider.id {
-        return;
-    }
-
-    let identity = PoolMemberIdentity::provider_api_key(provider.id.clone(), key.id.clone());
-    let scope = provider_key_pool_score_scope();
-    let score_id = provider_key_pool_score_id(&identity, &scope);
-    let existing = match state
-        .get_pool_member_scores_by_ids(&GetPoolMemberScoresByIdsQuery {
-            ids: vec![score_id],
-        })
-        .await
-    {
-        Ok(mut scores) => scores.pop(),
-        Err(_) => {
-            tracing::debug!(
-                provider_id = %provider_id,
-                key_id = %key.id,
-                "gateway provider oauth provisioning: failed to read existing pool score"
-            );
-            return;
-        }
-    };
-    let upsert = build_provider_key_pool_score_upsert(
-        key,
-        provider.provider_type.as_str(),
-        existing.as_ref(),
-        now_unix_secs,
-        pool_config.score_rules,
-    );
-    if state.upsert_pool_member_score(upsert).await.is_err() {
-        tracing::debug!(
-            provider_id = %provider_id,
-            key_id = %key.id,
-            "gateway provider oauth provisioning: failed to refresh pool score row"
-        );
-    }
 }
 
 fn provider_oauth_catalog_key_api_formats(

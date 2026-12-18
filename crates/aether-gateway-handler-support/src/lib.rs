@@ -4,8 +4,7 @@
 //! to the gateway's state: provider-key presentation ([`catalog`]), response
 //! shape ([`admin_proxy`],
 //! [`public_support`], [`internal_metadata`]), request shape
-//! ([`request_utils`], [`stateless_policy`]) and the pool-score row a key is
-//! ranked by ([`pool_scores`]).
+//! ([`request_utils`], [`stateless_policy`]).
 //!
 //! Two rules keep the boundary honest. No `AppState`: the host implements
 //! `SecretKeyRing` and `SystemConfigSource`, errors
@@ -23,7 +22,6 @@ pub mod management_tokens;
 pub mod multipart;
 pub mod normalize;
 pub mod oauth_local_refresh;
-pub mod pool_scores;
 pub mod provider_key_auth;
 pub mod public_support;
 pub mod request_utils;

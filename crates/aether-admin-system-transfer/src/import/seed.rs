@@ -1,45 +1,5 @@
 use super::*;
 
-pub async fn seed_imported_oauth_pool_score<H: SystemTransferHost>(
-    state: &H,
-    provider_id: &str,
-    key: &aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey,
-    now_unix_secs: u64,
-) -> Result<(), ContractError> {
-    let provider_id = provider_id.to_string();
-    let provider = state
-        .read_provider_catalog_providers_by_ids(std::slice::from_ref(&provider_id))
-        .await?
-        .pop();
-    let Some(provider) = provider else {
-        return Ok(());
-    };
-    let Some(pool_config) = admin_provider_pool_config(&provider) else {
-        return Ok(());
-    };
-    if !key.is_active || key.provider_id != provider.id {
-        return Ok(());
-    }
-
-    let upsert = build_provider_key_pool_score_upsert(
-        key,
-        provider.provider_type.as_str(),
-        None,
-        now_unix_secs,
-        pool_config.score_rules,
-    );
-    state
-        .upsert_pool_member_score_with_mode(upsert, PoolMemberScoreUpsertMode::OAuthRecovery)
-        .await
-        .map_err(|error| {
-            ContractError::Internal(format!(
-                "failed to recover OAuth pool score for key '{}': {error}",
-                key.id
-            ))
-        })?;
-    Ok(())
-}
-
 pub(crate) fn build_import_provider_model_record(
     provider_id: &str,
     existing_id: Option<&str>,

@@ -16,4 +16,3 @@ pub mod catalog;
 pub mod oauth;
 pub mod oauth_store;
 pub mod routes;
-pub mod tasks;

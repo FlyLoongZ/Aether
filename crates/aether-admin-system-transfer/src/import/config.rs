@@ -648,12 +648,6 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
             .keys()
             .cloned()
             .collect::<BTreeSet<_>>();
-        let now_unix_secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|duration| duration.as_secs())
-            .unwrap_or(0);
-
         let imported_keys = routed!(
             parse_admin_system_config_nested_array::<ImportedProviderKey>(
                 &raw_provider,
@@ -854,13 +848,6 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
                             let _ = state
                                 .invalidate_local_oauth_refresh_entry(&updated.id)
                                 .await;
-                            seed_imported_oauth_pool_score(
-                                state,
-                                &provider.id,
-                                &persisted,
-                                now_unix_secs,
-                            )
-                            .await?;
                         }
                         existing_keys[existing_index] = persisted;
                         stats.keys.updated += 1;
@@ -883,7 +870,7 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
                 )
                 .await
             );
-            let oauth_credentials_supplied = if auth_type == "oauth" {
+            let _oauth_credentials_supplied = if auth_type == "oauth" {
                 invalid!(apply_imported_oauth_key_credentials(
                     state,
                     &provider.provider_type,
@@ -919,17 +906,12 @@ pub(crate) async fn import_admin_system_config_with_mode<H: SystemTransferHost>(
                     "创建 Provider '{provider_name}' 的 Key 失败"
                 ))));
             };
-            // Journal the row immediately after creation.  The pool-score seed below is a
-            // separate write and may fail; recording first ensures aggregate compensation
-            // can still remove this key when that follow-up operation aborts the import.
+            // Journal the row immediately after creation so aggregate compensation can
+            // remove this key if a later imported row aborts the import.
             if let Some(journal) = mutation_journal.as_deref_mut() {
                 journal
                     .provider_key_ids
                     .insert((provider.id.clone(), created.id.clone()));
-            }
-            if oauth_credentials_supplied {
-                seed_imported_oauth_pool_score(state, &provider.id, &created, now_unix_secs)
-                    .await?;
             }
             existing_keys.push(created);
             stats.keys.created += 1;

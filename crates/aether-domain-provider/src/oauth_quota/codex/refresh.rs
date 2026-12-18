@@ -38,7 +38,6 @@ pub(super) async fn refresh_codex_provider_quota_locally_with_reset_fence<
     let mut auto_removed_count = 0usize;
     let mut refresh_fixed_count = 0usize;
     let mut refresh_failed_retained_count = 0usize;
-    let mut auto_removed_hard_banned_count = 0usize;
 
     for key in keys {
         let had_oauth_refresh_issue =
@@ -390,93 +389,12 @@ pub(super) async fn refresh_codex_provider_quota_locally_with_reset_fence<
         if let Some(codex_metadata) = persisted_codex_metadata.as_ref() {
             metadata_update = Some(json!({"codex": codex_metadata}));
         }
-        let persisted_codex_object = persisted_codex_metadata
-            .as_ref()
-            .and_then(serde_json::Value::as_object);
-        let request_owns_persisted_oauth_state = quota_credential_fence.is_none()
-            || (persisted_codex_object
-                .and_then(|codex| codex.get("oauth_state_request_started_at_unix_ms"))
-                .and_then(aether_domain_values::provider::quota::coerce_json_u64)
-                == Some(quota_request_started_at_unix_ms)
-                && persisted_codex_object
-                    .and_then(|codex| codex.get("oauth_state_request_id"))
-                    .and_then(serde_json::Value::as_str)
-                    == Some(quota_request_order_id));
-        let credential_cas_delete = quota_credential_fence.as_ref().map(|credential_fence| {
-            ProviderCatalogKeyOAuthCredentialCasDelete {
-                key_id: key.id.clone(),
-                expected_encrypted_auth_config: Some(
-                    credential_fence.encrypted_auth_config.clone(),
-                ),
-                expected_credential: credential_fence.credential.clone(),
-                expected_upstream_metadata_namespace: Some(
-                    ProviderCatalogUpstreamMetadataNamespaceExpectation {
-                        namespace: "codex".to_string(),
-                        expected_value: persisted_codex_metadata.clone(),
-                    },
-                ),
-            }
-        });
-        let should_auto_remove_hard_banned = request_owns_persisted_oauth_state
-            && provider_auto_remove_banned_keys(provider.config.as_ref())
-            && should_auto_remove_oauth_invalid_key(
-                persisted_key.as_ref().unwrap_or(&key),
-                persisted_key
-                    .as_ref()
-                    .and_then(|key| key.oauth_invalid_reason.as_deref()),
-                matches!(status_code, Some(401 | 403)),
-                now_unix_secs,
-            );
-        let auto_removed_hard_banned = if should_auto_remove_hard_banned {
-            match credential_cas_delete.as_ref() {
-                Some(delete) => {
-                    state
-                        .compare_and_delete_provider_catalog_key_oauth_credential(delete)
-                        .await?
-                }
-                None => false,
-            }
-        } else {
-            false
-        };
-        if auto_removed_hard_banned {
-            auto_removed_count += 1;
-            auto_removed_hard_banned_count += 1;
-        }
-        let auto_removed_quota_exhausted = if !auto_removed_hard_banned
-            && request_owns_persisted_oauth_state
-            && status == "quota_exhausted"
-            && provider_auto_remove_quota_exhausted_keys(provider.config.as_ref())
-        {
-            match credential_cas_delete.as_ref() {
-                Some(delete) => {
-                    state
-                        .compare_and_delete_provider_catalog_key_oauth_credential(delete)
-                        .await?
-                }
-                None => false,
-            }
-        } else {
-            false
-        };
-        if auto_removed_quota_exhausted {
-            auto_removed_count += 1;
-            status = "quota_exhausted".to_string();
-        }
-        let auto_removed = auto_removed_hard_banned || auto_removed_quota_exhausted;
-        if auto_removed {
-            let deleted_key_ids = [key.id.clone()];
-            state
-                .cleanup_deleted_provider_catalog_refs(&provider.id, false, &[], &deleted_key_ids)
-                .await?;
-        }
         let refresh_fixed =
             status == "success" && had_oauth_refresh_issue && oauth_invalid_reason.is_none();
         if refresh_fixed {
             refresh_fixed_count += 1;
         }
-        let refresh_failed_retained =
-            status != "success" && oauth_invalid_reason.is_some() && !auto_removed;
+        let refresh_failed_retained = status != "success" && oauth_invalid_reason.is_some();
         if refresh_failed_retained {
             refresh_failed_retained_count += 1;
         }
@@ -517,15 +435,6 @@ pub(super) async fn refresh_codex_provider_quota_locally_with_reset_fence<
         ) {
             payload.insert("quota_snapshot".to_string(), quota_snapshot);
         }
-        if auto_removed {
-            payload.insert("auto_removed".to_string(), json!(true));
-        }
-        if auto_removed_hard_banned {
-            payload.insert("auto_removed_hard_banned".to_string(), json!(true));
-        }
-        if auto_removed_quota_exhausted {
-            payload.insert("auto_removed_quota_exhausted".to_string(), json!(true));
-        }
         if refresh_fixed {
             payload.insert("refresh_fixed".to_string(), json!(true));
         }
@@ -543,6 +452,5 @@ pub(super) async fn refresh_codex_provider_quota_locally_with_reset_fence<
         "auto_removed": auto_removed_count,
         "refresh_fixed": refresh_fixed_count,
         "refresh_failed_retained": refresh_failed_retained_count,
-        "auto_removed_hard_banned": auto_removed_hard_banned_count,
     })))
 }

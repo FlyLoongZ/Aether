@@ -11,10 +11,8 @@
 //! falls through to the `404` such a deployment always gave. The other endpoint
 //! routes do exist there and answer `503 data unavailable`.
 
-use crate::endpoint_keys::pool_scores::ensure_key_pool_scores_for_keys;
 use crate::endpoint_keys::responses::{bad_request_response, not_found_response};
 use crate::host::ProviderHost;
-use crate::pool::config::admin_provider_pool_config;
 use crate::shared::paths::admin_provider_id_for_keys;
 use crate::shared::payloads::AdminProviderKeyCreateRequest;
 use crate::write::keys::build_admin_create_provider_key_record;
@@ -114,26 +112,6 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
     let endpoints = state
         .list_provider_catalog_endpoints_by_provider_ids(std::slice::from_ref(&provider.id))
         .await?;
-    if let Some(pool_config) = admin_provider_pool_config(&provider) {
-        let score_ensure_budget = (pool_config.score_fallback_scan_limit as usize).clamp(1, 50_000);
-        if let Err(err) = ensure_key_pool_scores_for_keys(
-            state,
-            &provider,
-            &pool_config,
-            std::slice::from_ref(&created),
-            now_unix_secs,
-            score_ensure_budget,
-        )
-        .await
-        {
-            tracing::debug!(
-                provider_id = %provider.id,
-                key_id = %created.id,
-                error = ?err,
-                "gateway admin provider key create: failed to seed pool score rows"
-            );
-        }
-    }
     let api_formats =
         provider_key_effective_api_formats(&created, &provider.provider_type, &endpoints);
 

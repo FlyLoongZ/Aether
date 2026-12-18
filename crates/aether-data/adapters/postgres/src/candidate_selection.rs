@@ -5,8 +5,7 @@ use std::collections::BTreeSet;
 
 use aether_data_contracts::repository::candidate_selection::{
     MinimalCandidateSelectionReadRepository, StoredMinimalCandidateSelectionRow,
-    StoredPoolKeyCandidateOrder, StoredPoolKeyCandidateRowsByKeyIdsQuery,
-    StoredPoolKeyCandidateRowsQuery, StoredProviderModelMapping,
+    StoredProviderModelMapping,
 };
 use aether_data_contracts::DataLayerError;
 
@@ -50,8 +49,7 @@ SELECT
   m.provider_model_mappings AS model_provider_model_mappings,
   m.supports_streaming AS model_supports_streaming,
   m.is_active AS model_is_active,
-  m.is_available AS model_is_available,
-  (p.config -> 'pool_advanced') IS NOT NULL AS provider_pool_enabled
+  m.is_available AS model_is_available
 FROM providers p
 INNER JOIN provider_endpoints pe
   ON pe.provider_id = p.id
@@ -70,7 +68,6 @@ INNER JOIN LATERAL (
     )
     AND /*auth_channel_gate:$3*/
   ORDER BY pak.internal_priority ASC, pak.id ASC
-  LIMIT CASE WHEN (p.config -> 'pool_advanced') IS NOT NULL THEN 1 ELSE 2147483647 END
 ) pak ON TRUE
 INNER JOIN models m
   ON m.provider_id = p.id
@@ -92,23 +89,6 @@ WHERE p.is_active = TRUE
     )
   )
   AND /*auth_channel_gate:$3*/
-),
-pool_rows AS (
-  SELECT DISTINCT ON (provider_id, endpoint_id, model_id)
-    *
-  FROM candidate_rows
-  WHERE provider_pool_enabled
-  ORDER BY
-    provider_id ASC,
-    endpoint_id ASC,
-    model_id ASC,
-    key_internal_priority ASC,
-    key_id ASC
-),
-selected_rows AS (
-  SELECT * FROM candidate_rows WHERE NOT provider_pool_enabled
-  UNION ALL
-  SELECT * FROM pool_rows
 )
 SELECT
   provider_id,
@@ -140,7 +120,7 @@ SELECT
   model_supports_streaming,
   model_is_active,
   model_is_available
-FROM selected_rows
+FROM candidate_rows
 ORDER BY
   global_model_name ASC,
   provider_priority ASC,
@@ -189,8 +169,7 @@ SELECT
   m.provider_model_mappings AS model_provider_model_mappings,
   m.supports_streaming AS model_supports_streaming,
   m.is_active AS model_is_active,
-  m.is_available AS model_is_available,
-  (p.config -> 'pool_advanced') IS NOT NULL AS provider_pool_enabled
+  m.is_available AS model_is_available
 FROM providers p
 INNER JOIN provider_endpoints pe
   ON pe.provider_id = p.id
@@ -209,7 +188,6 @@ INNER JOIN LATERAL (
     )
     AND /*auth_channel_gate:$4*/
   ORDER BY pak.internal_priority ASC, pak.id ASC
-  LIMIT CASE WHEN (p.config -> 'pool_advanced') IS NOT NULL THEN 1 ELSE 2147483647 END
 ) pak ON TRUE
 INNER JOIN models m
   ON m.provider_id = p.id
@@ -232,23 +210,6 @@ WHERE p.is_active = TRUE
     )
   )
   AND /*auth_channel_gate:$4*/
-),
-pool_rows AS (
-  SELECT DISTINCT ON (provider_id, endpoint_id, model_id)
-    *
-  FROM candidate_rows
-  WHERE provider_pool_enabled
-  ORDER BY
-    provider_id ASC,
-    endpoint_id ASC,
-    model_id ASC,
-    key_internal_priority ASC,
-    key_id ASC
-),
-selected_rows AS (
-  SELECT * FROM candidate_rows WHERE NOT provider_pool_enabled
-  UNION ALL
-  SELECT * FROM pool_rows
 )
 SELECT
   provider_id,
@@ -280,7 +241,7 @@ SELECT
   model_supports_streaming,
   model_is_active,
   model_is_available
-FROM selected_rows
+FROM candidate_rows
 ORDER BY
   provider_priority ASC,
   key_internal_priority ASC,
@@ -289,116 +250,6 @@ ORDER BY
   key_id ASC,
   model_id ASC
 "#;
-
-const LIST_POOL_KEYS_FOR_GROUP_SQL: &str = r#"
-SELECT
-  p.id AS provider_id,
-  p.name AS provider_name,
-  p.provider_type AS provider_type,
-  p.provider_priority AS provider_priority,
-  p.is_active AS provider_is_active,
-  pe.id AS endpoint_id,
-  pe.api_format AS endpoint_api_format,
-  pe.api_family AS endpoint_api_family,
-  pe.endpoint_kind AS endpoint_kind,
-  pe.is_active AS endpoint_is_active,
-  pak.id AS key_id,
-  pak.name AS key_name,
-  pak.auth_type AS key_auth_type,
-  pak.is_active AS key_is_active,
-  pak.api_formats AS key_api_formats,
-  pak.allowed_models AS key_allowed_models,
-  pak.capabilities AS key_capabilities,
-  pak.internal_priority AS key_internal_priority,
-  pak.global_priority_by_format AS key_global_priority_by_format,
-  m.id AS model_id,
-  m.global_model_id AS global_model_id,
-  gm.name AS global_model_name,
-  CASE
-    WHEN gm.config IS NOT NULL THEN gm.config -> 'model_mappings'
-    ELSE NULL
-  END AS global_model_mappings,
-  CASE
-    WHEN gm.config IS NOT NULL AND gm.config ? 'streaming'
-      THEN (gm.config ->> 'streaming')::BOOLEAN
-    ELSE NULL
-  END AS global_model_supports_streaming,
-  m.provider_model_name AS model_provider_model_name,
-  m.provider_model_mappings AS model_provider_model_mappings,
-  m.supports_streaming AS model_supports_streaming,
-  m.is_active AS model_is_active,
-  m.is_available AS model_is_available
-FROM providers p
-INNER JOIN provider_endpoints pe
-  ON pe.provider_id = p.id
-INNER JOIN provider_api_keys pak
-  ON pak.provider_id = p.id
-INNER JOIN models m
-  ON m.provider_id = p.id
-INNER JOIN global_models gm
-  ON gm.id = m.global_model_id
-WHERE p.is_active = TRUE
-  AND pe.is_active = TRUE
-  AND pak.is_active IS TRUE
-  AND m.is_active = TRUE
-  AND m.is_available = TRUE
-  AND gm.is_active = TRUE
-  AND LOWER(pe.api_format) = LOWER($1)
-  AND p.id = $2
-  AND pe.id = $3
-  AND m.id = $4
-  AND (
-    pak.api_formats IS NULL
-    OR EXISTS (
-      SELECT 1
-      FROM jsonb_array_elements_text(pak.api_formats) AS fmt(value)
-      WHERE LOWER(BTRIM(fmt.value)) = ANY($5::text[])
-    )
-  )
-  AND /*auth_channel_gate:$6*/
-ORDER BY
-  pak.internal_priority ASC,
-  pak.id ASC
-LIMIT $7
-OFFSET $8
-"#;
-
-fn pool_key_candidate_order_by_sql(order: &StoredPoolKeyCandidateOrder) -> &'static str {
-    match order {
-        StoredPoolKeyCandidateOrder::InternalPriority => {
-            "ORDER BY\n  pak.internal_priority ASC,\n  pak.id ASC"
-        }
-        StoredPoolKeyCandidateOrder::Lru => {
-            "ORDER BY\n  pak.last_used_at ASC NULLS FIRST,\n  pak.internal_priority ASC,\n  pak.id ASC"
-        }
-        StoredPoolKeyCandidateOrder::CacheAffinity => {
-            "ORDER BY\n  pak.last_used_at DESC NULLS LAST,\n  pak.internal_priority ASC,\n  pak.id ASC"
-        }
-        StoredPoolKeyCandidateOrder::SingleAccount => {
-            "ORDER BY\n  pak.internal_priority ASC,\n  pak.last_used_at DESC NULLS LAST,\n  pak.id ASC"
-        }
-        StoredPoolKeyCandidateOrder::LoadBalance { .. } => {
-            "ORDER BY\n  md5($9 || ':' || pak.id) ASC,\n  pak.id ASC"
-        }
-    }
-}
-
-fn pool_key_candidate_selection_sql(order: &StoredPoolKeyCandidateOrder) -> String {
-    let default_order =
-        "ORDER BY\n  pak.internal_priority ASC,\n  pak.id ASC\nLIMIT $7\nOFFSET $8\n";
-    let replacement = format!(
-        "{}\nLIMIT $7\nOFFSET $8\n",
-        pool_key_candidate_order_by_sql(order)
-    );
-    list_pool_keys_for_group_sql().replace(default_order, &replacement)
-}
-
-fn pool_key_candidate_selection_by_key_ids_sql() -> String {
-    let default_order =
-        "ORDER BY\n  pak.internal_priority ASC,\n  pak.id ASC\nLIMIT $7\nOFFSET $8\n";
-    let replacement = "AND pak.id = ANY($7::text[])\nORDER BY\n  array_position($7::text[], pak.id) ASC,\n  pak.id ASC\n";
-    list_pool_keys_for_group_sql().replace(default_order, replacement)
-}
 
 #[derive(Debug, Clone)]
 pub struct SqlxMinimalCandidateSelectionReadRepository {
@@ -507,88 +358,6 @@ impl SqlxMinimalCandidateSelectionReadRepository {
         }
         Ok(dedupe_candidate_selection_rows(rows))
     }
-
-    pub async fn list_pool_key_rows_for_group(
-        &self,
-        query: &StoredPoolKeyCandidateRowsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        let mut rows = Vec::new();
-        let canonical_api_format = normalize_api_format(&query.api_format);
-        let storage_aliases = api_format_aliases(&canonical_api_format);
-        let sql_match_aliases =
-            sql_match_aliases(&api_format_permission_aliases(&canonical_api_format));
-        let limit = i64::from(query.limit.max(1));
-        let offset = i64::from(query.offset);
-        let sql = pool_key_candidate_selection_sql(&query.order);
-        for api_format in storage_aliases {
-            let mut query_builder = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-                .bind(api_format)
-                .bind(query.provider_id.as_str())
-                .bind(query.endpoint_id.as_str())
-                .bind(query.model_id.as_str())
-                .bind(sql_match_aliases.clone())
-                .bind(canonical_api_format.clone())
-                .bind(limit)
-                .bind(offset);
-            if let StoredPoolKeyCandidateOrder::LoadBalance { seed } = &query.order {
-                query_builder = query_builder.bind(seed.as_str());
-            }
-            rows.extend(
-                Self::collect_query_rows(
-                    query_builder.fetch(&self.pool),
-                    map_candidate_selection_row,
-                )
-                .await?,
-            );
-        }
-        Ok(dedupe_candidate_selection_rows(rows))
-    }
-
-    pub async fn list_pool_key_rows_for_group_key_ids(
-        &self,
-        query: &StoredPoolKeyCandidateRowsByKeyIdsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        if query.key_ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut rows = Vec::new();
-        let canonical_api_format = normalize_api_format(&query.api_format);
-        let storage_aliases = api_format_aliases(&canonical_api_format);
-        let sql_match_aliases =
-            sql_match_aliases(&api_format_permission_aliases(&canonical_api_format));
-        let sql = pool_key_candidate_selection_by_key_ids_sql();
-        for api_format in storage_aliases {
-            rows.extend(
-                Self::collect_query_rows(
-                    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-                        .bind(api_format)
-                        .bind(query.provider_id.as_str())
-                        .bind(query.endpoint_id.as_str())
-                        .bind(query.model_id.as_str())
-                        .bind(sql_match_aliases.clone())
-                        .bind(canonical_api_format.clone())
-                        .bind(query.key_ids.clone())
-                        .fetch(&self.pool),
-                    map_candidate_selection_row,
-                )
-                .await?,
-            );
-        }
-        let key_order = query
-            .key_ids
-            .iter()
-            .enumerate()
-            .map(|(index, key_id)| (key_id.as_str(), index))
-            .collect::<std::collections::BTreeMap<_, _>>();
-        let mut rows = dedupe_candidate_selection_rows(rows);
-        rows.sort_by(|left, right| {
-            key_order
-                .get(left.key_id.as_str())
-                .cmp(&key_order.get(right.key_id.as_str()))
-                .then(left.key_id.cmp(&right.key_id))
-        });
-        Ok(rows)
-    }
 }
 
 /// The auth-channel gate, generated from the one shared table in
@@ -687,12 +456,6 @@ fn list_for_exact_api_format_and_global_model_sql() -> &'static str {
     static SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         expand_auth_channel_gates(LIST_FOR_EXACT_API_FORMAT_AND_GLOBAL_MODEL_SQL)
     });
-    &SQL
-}
-
-fn list_pool_keys_for_group_sql() -> &'static str {
-    static SQL: std::sync::LazyLock<String> =
-        std::sync::LazyLock::new(|| expand_auth_channel_gates(LIST_POOL_KEYS_FOR_GROUP_SQL));
     &SQL
 }
 
@@ -919,20 +682,6 @@ impl MinimalCandidateSelectionReadRepository for SqlxMinimalCandidateSelectionRe
     ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
         Self::list_for_exact_api_format_and_requested_model(self, api_format, requested_model_name)
             .await
-    }
-
-    async fn list_pool_key_rows_for_group(
-        &self,
-        query: &StoredPoolKeyCandidateRowsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        Self::list_pool_key_rows_for_group(self, query).await
-    }
-
-    async fn list_pool_key_rows_for_group_key_ids(
-        &self,
-        query: &StoredPoolKeyCandidateRowsByKeyIdsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        Self::list_pool_key_rows_for_group_key_ids(self, query).await
     }
 }
 
@@ -1278,15 +1027,12 @@ mod tests {
 
     use super::{
         list_for_exact_api_format_and_global_model_sql, list_for_exact_api_format_sql,
-        list_pool_keys_for_group_sql, parse_key_policy_string_list, parse_provider_model_mappings,
-        parse_string_list, pool_key_candidate_selection_by_key_ids_sql,
-        pool_key_candidate_selection_sql, requested_model_selection_sql,
-        PROVIDER_MODEL_MAPPING_API_FORMAT_MATCH_MARKER,
+        parse_key_policy_string_list, parse_provider_model_mappings, parse_string_list,
+        requested_model_selection_sql, PROVIDER_MODEL_MAPPING_API_FORMAT_MATCH_MARKER,
         PROVIDER_MODEL_MAPPING_API_FORMAT_MATCH_SQL,
     };
     use aether_data_contracts::repository::candidate_selection::{
-        provider_model_mapping_api_format_covers, StoredPoolKeyCandidateOrder,
-        StoredProviderModelMapping,
+        provider_model_mapping_api_format_covers, StoredProviderModelMapping,
     };
 
     #[test]
@@ -1302,7 +1048,7 @@ mod tests {
     }
 
     #[test]
-    fn exact_candidate_selection_sql_limits_pool_key_expansion() {
+    fn exact_candidate_selection_sql_has_no_pool_key_expansion() {
         for sql in [
             list_for_exact_api_format_sql(),
             list_for_exact_api_format_and_global_model_sql(),
@@ -1312,13 +1058,8 @@ mod tests {
             assert!(sql.contains("FROM provider_api_keys pak"));
             assert!(sql.contains("AND pak.is_active IS TRUE"));
             assert!(!sql.contains("AND pak.is_active = TRUE"));
-            assert!(sql.contains(
-                "LIMIT CASE WHEN (p.config -> 'pool_advanced') IS NOT NULL THEN 1 ELSE 2147483647 END"
-            ));
+            assert!(!sql.contains("LIMIT CASE"));
         }
-        assert!(!list_pool_keys_for_group_sql().contains("INNER JOIN LATERAL"));
-        assert!(list_pool_keys_for_group_sql().contains("AND pak.is_active IS TRUE"));
-        assert!(!list_pool_keys_for_group_sql().contains("AND pak.is_active = TRUE"));
     }
 
     /// Every statement that carries the auth-channel gate, expanded.
@@ -1329,7 +1070,6 @@ mod tests {
                 "global_model",
                 list_for_exact_api_format_and_global_model_sql().to_string(),
             ),
-            ("pool_keys", list_pool_keys_for_group_sql().to_string()),
             ("requested_model", requested_model_selection_sql()),
         ]
     }
@@ -1369,10 +1109,6 @@ mod tests {
     /// fragment that skipped an index would bind the wrong value.
     #[test]
     fn every_statement_references_a_contiguous_parameter_range() {
-        let load_balance_sql =
-            pool_key_candidate_selection_sql(&StoredPoolKeyCandidateOrder::LoadBalance {
-                seed: "seed".to_string(),
-            });
         let statements: Vec<(&str, String, u32)> = vec![
             ("exact", list_for_exact_api_format_sql().to_string(), 3),
             (
@@ -1386,17 +1122,6 @@ mod tests {
                 4,
             ),
             ("requested_model", requested_model_selection_sql(), 4),
-            (
-                "pool_keys",
-                pool_key_candidate_selection_sql(&StoredPoolKeyCandidateOrder::Lru),
-                8,
-            ),
-            ("pool_keys_load_balance", load_balance_sql, 9),
-            (
-                "pool_keys_by_key_ids",
-                pool_key_candidate_selection_by_key_ids_sql(),
-                7,
-            ),
         ];
         for (name, sql, expected_max) in statements {
             let mut indices = std::collections::BTreeSet::new();
@@ -1518,23 +1243,6 @@ mod tests {
             assert!(!sql.contains("('vertex_ai', 'api_key', false, 'claude:messages')"));
             assert!(sql.contains("'vertex_ai'"));
         }
-    }
-
-    #[test]
-    fn pool_key_selection_sql_applies_query_order() {
-        let load_balance_sql =
-            pool_key_candidate_selection_sql(&StoredPoolKeyCandidateOrder::LoadBalance {
-                seed: "seed".to_string(),
-            });
-        assert!(load_balance_sql.contains("md5($9 || ':' || pak.id) ASC"));
-        assert!(load_balance_sql.ends_with("LIMIT $7\nOFFSET $8\n"));
-
-        let lru_sql = pool_key_candidate_selection_sql(&StoredPoolKeyCandidateOrder::Lru);
-        assert!(lru_sql.contains("pak.last_used_at ASC NULLS FIRST"));
-
-        let cache_affinity_sql =
-            pool_key_candidate_selection_sql(&StoredPoolKeyCandidateOrder::CacheAffinity);
-        assert!(cache_affinity_sql.contains("pak.last_used_at DESC NULLS LAST"));
     }
 
     #[test]

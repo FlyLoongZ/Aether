@@ -11,7 +11,6 @@ use aether_data_contracts::repository::gemini_file_mappings::GeminiFileMappingWr
 use aether_data_contracts::repository::global_models::GlobalModelWriteRepository;
 use aether_data_contracts::repository::management_tokens::ManagementTokenWriteRepository;
 use aether_data_contracts::repository::oauth_providers::OAuthProviderWriteRepository;
-use aether_data_contracts::repository::pool_scores::PoolMemberScoreWriteRepository;
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogWriteRepository;
 use aether_data_contracts::repository::proxy_nodes::ProxyNodeWriteRepository;
 use aether_data_contracts::repository::quota::ProviderQuotaWriteRepository;
@@ -31,7 +30,6 @@ pub struct DataWriteRepositories {
     global_models: Option<Arc<dyn GlobalModelWriteRepository>>,
     management_tokens: Option<Arc<dyn ManagementTokenWriteRepository>>,
     oauth_providers: Option<Arc<dyn OAuthProviderWriteRepository>>,
-    pool_scores: Option<Arc<dyn PoolMemberScoreWriteRepository>>,
     proxy_nodes: Option<Arc<dyn ProxyNodeWriteRepository>>,
     provider_catalog: Option<Arc<dyn ProviderCatalogWriteRepository>>,
     provider_quotas: Option<Arc<dyn ProviderQuotaWriteRepository>>,
@@ -56,7 +54,6 @@ impl fmt::Debug for DataWriteRepositories {
             .field("has_global_models", &self.global_models.is_some())
             .field("has_management_tokens", &self.management_tokens.is_some())
             .field("has_oauth_providers", &self.oauth_providers.is_some())
-            .field("has_pool_scores", &self.pool_scores.is_some())
             .field("has_proxy_nodes", &self.proxy_nodes.is_some())
             .field("has_provider_catalog", &self.provider_catalog.is_some())
             .field("has_provider_quotas", &self.provider_quotas.is_some())
@@ -109,9 +106,6 @@ impl DataWriteRepositories {
         }
         if self.oauth_providers.is_none() {
             self.oauth_providers = Some(PostgresBackend::oauth_provider_write_repository(backend));
-        }
-        if self.pool_scores.is_none() {
-            self.pool_scores = Some(PostgresBackend::pool_score_write_repository(backend));
         }
         if self.proxy_nodes.is_none() {
             self.proxy_nodes = Some(PostgresBackend::proxy_node_write_repository(backend));
@@ -182,10 +176,6 @@ impl DataWriteRepositories {
         self.oauth_providers.clone()
     }
 
-    pub fn pool_scores(&self) -> Option<Arc<dyn PoolMemberScoreWriteRepository>> {
-        self.pool_scores.clone()
-    }
-
     pub fn proxy_nodes(&self) -> Option<Arc<dyn ProxyNodeWriteRepository>> {
         self.proxy_nodes.clone()
     }
@@ -219,7 +209,6 @@ impl DataWriteRepositories {
             || self.global_models.is_some()
             || self.management_tokens.is_some()
             || self.oauth_providers.is_some()
-            || self.pool_scores.is_some()
             || self.proxy_nodes.is_some()
             || self.provider_catalog.is_some()
             || self.provider_quotas.is_some()

@@ -14,13 +14,10 @@ pub mod antigravity;
 pub mod codex;
 pub mod dispatch;
 pub mod kiro;
-mod pool_score;
 pub mod provisioning;
 pub mod runtime;
 pub mod shared;
 pub mod xai;
-
-pub use self::pool_score::build_provider_key_pool_score_upsert;
 
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogKeyOAuthCredentialFence;
 

@@ -14,7 +14,6 @@ use aether_data_contracts::repository::gemini_file_mappings::GeminiFileMappingRe
 use aether_data_contracts::repository::global_models::GlobalModelReadRepository;
 use aether_data_contracts::repository::management_tokens::ManagementTokenReadRepository;
 use aether_data_contracts::repository::oauth_providers::OAuthProviderReadRepository;
-use aether_data_contracts::repository::pool_scores::PoolScoreReadRepository;
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogReadRepository;
 use aether_data_contracts::repository::proxy_nodes::ProxyNodeReadRepository;
 use aether_data_contracts::repository::quota::ProviderQuotaReadRepository;
@@ -35,7 +34,6 @@ pub struct DataReadRepositories {
     global_models: Option<Arc<dyn GlobalModelReadRepository>>,
     management_tokens: Option<Arc<dyn ManagementTokenReadRepository>>,
     oauth_providers: Option<Arc<dyn OAuthProviderReadRepository>>,
-    pool_scores: Option<Arc<dyn PoolScoreReadRepository>>,
     proxy_nodes: Option<Arc<dyn ProxyNodeReadRepository>>,
     minimal_candidate_selection: Option<Arc<dyn MinimalCandidateSelectionReadRepository>>,
     request_candidates: Option<Arc<dyn RequestCandidateReadRepository>>,
@@ -63,7 +61,6 @@ impl fmt::Debug for DataReadRepositories {
             .field("has_global_models", &self.global_models.is_some())
             .field("has_management_tokens", &self.management_tokens.is_some())
             .field("has_oauth_providers", &self.oauth_providers.is_some())
-            .field("has_pool_scores", &self.pool_scores.is_some())
             .field("has_proxy_nodes", &self.proxy_nodes.is_some())
             .field(
                 "has_minimal_candidate_selection",
@@ -122,9 +119,6 @@ impl DataReadRepositories {
         }
         if self.oauth_providers.is_none() {
             self.oauth_providers = Some(PostgresBackend::oauth_provider_read_repository(backend));
-        }
-        if self.pool_scores.is_none() {
-            self.pool_scores = Some(PostgresBackend::pool_score_read_repository(backend));
         }
         if self.proxy_nodes.is_none() {
             self.proxy_nodes = Some(PostgresBackend::proxy_node_read_repository(backend));
@@ -203,10 +197,6 @@ impl DataReadRepositories {
         self.oauth_providers.clone()
     }
 
-    pub fn pool_scores(&self) -> Option<Arc<dyn PoolScoreReadRepository>> {
-        self.pool_scores.clone()
-    }
-
     pub fn proxy_nodes(&self) -> Option<Arc<dyn ProxyNodeReadRepository>> {
         self.proxy_nodes.clone()
     }
@@ -256,7 +246,6 @@ impl DataReadRepositories {
             || self.global_models.is_some()
             || self.management_tokens.is_some()
             || self.oauth_providers.is_some()
-            || self.pool_scores.is_some()
             || self.proxy_nodes.is_some()
             || self.minimal_candidate_selection.is_some()
             || self.request_candidates.is_some()

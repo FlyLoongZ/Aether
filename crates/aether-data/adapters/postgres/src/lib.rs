@@ -15,7 +15,6 @@ mod management_tokens;
 mod migrations;
 mod oauth_providers;
 mod pool;
-mod pool_scores;
 mod provider_catalog;
 mod proxy_nodes;
 mod query;
@@ -50,7 +49,6 @@ pub use pool::{
     acquire_postgres_migration_connection, configure_postgres_backfill_connection, PostgresPool,
     PostgresPoolFactory,
 };
-pub use pool_scores::PostgresPoolMemberScoreRepository;
 pub use provider_catalog::SqlxProviderCatalogReadRepository;
 pub use proxy_nodes::SqlxProxyNodeRepository;
 pub use quota::SqlxProviderQuotaRepository;

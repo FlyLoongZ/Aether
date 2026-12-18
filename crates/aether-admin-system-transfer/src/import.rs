@@ -14,7 +14,6 @@
 use aether_admin_api::AdminAppState;
 use aether_admin_model::external_cache::ADMIN_EXTERNAL_MODELS_PROXY_NODE_CONFIG_KEY;
 use aether_ai_formats::admin_endpoint::admin_endpoint_signature_parts;
-use aether_ai_planner::pool_scores::build_provider_key_pool_score_upsert;
 use aether_contracts::handler_values::normalize_admin_base_url;
 use aether_contracts::ContractError;
 use aether_data_contracts::repository::global_models::{
@@ -23,7 +22,6 @@ use aether_data_contracts::repository::global_models::{
 use aether_data_contracts::repository::oauth_providers::{
     EncryptedSecretUpdate, UpsertOAuthProviderConfigRecord,
 };
-use aether_data_contracts::repository::pool_scores::PoolMemberScoreUpsertMode;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
 use aether_data_contracts::repository::system::{
     AdminSystemStatsUserDailyAggregate, AdminSystemUsageAggregateImportMode,
@@ -32,7 +30,6 @@ use aether_data_contracts::repository::system::{
 use aether_data_contracts::repository::wallet::{StoredWalletSnapshot, WalletLookupKey};
 use aether_domain_provider::endpoints_admin::payloads::AdminProviderEndpointUpdatePatch;
 use aether_domain_provider::oauth_quota::provisioning::ensure_codex_credential_generation_rotated;
-use aether_domain_provider::pool::config::admin_provider_pool_config;
 use aether_domain_provider::shared::key_write::build_provider_catalog_key_admin_cas_update;
 use aether_domain_provider::shared::payloads::{
     AdminProviderCreateRequest, AdminProviderKeyCreateRequest, AdminProviderKeyUpdatePatch,
@@ -105,7 +102,6 @@ mod helpers;
 mod seed;
 pub use aggregate::{import_admin_system_data, import_admin_system_data_in_mode};
 pub(crate) use helpers::*;
-pub use seed::seed_imported_oauth_pool_score;
 use seed::*;
 
 /// Which import this is.

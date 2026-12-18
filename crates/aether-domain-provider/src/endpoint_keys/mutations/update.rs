@@ -11,12 +11,10 @@
 //! console expects a saved key to have its models. Pool scores are re-seeded and a
 //! failure there is only logged; the response is the same key payload the list renders.
 
-use crate::endpoint_keys::pool_scores::ensure_key_pool_scores_for_keys;
 use crate::endpoint_keys::responses::{
     bad_request_response, conflict_response, not_found_response,
 };
 use crate::host::ProviderHost;
-use crate::pool::config::admin_provider_pool_config;
 use crate::shared::key_write::build_provider_catalog_key_admin_cas_update;
 use crate::shared::paths::admin_update_key_id;
 use crate::shared::payloads::AdminProviderKeyUpdatePatch;
@@ -177,26 +175,6 @@ pub(super) async fn maybe_handle<H: ProviderHost + ?Sized>(
     let endpoints = state
         .list_provider_catalog_endpoints_by_provider_ids(std::slice::from_ref(&provider.id))
         .await?;
-    if let Some(pool_config) = admin_provider_pool_config(&provider) {
-        let score_ensure_budget = (pool_config.score_fallback_scan_limit as usize).clamp(1, 50_000);
-        if let Err(err) = ensure_key_pool_scores_for_keys(
-            state,
-            &provider,
-            &pool_config,
-            std::slice::from_ref(&updated),
-            now_unix_secs,
-            score_ensure_budget,
-        )
-        .await
-        {
-            tracing::debug!(
-                provider_id = %provider.id,
-                key_id = %updated.id,
-                error = ?err,
-                "gateway admin provider key update: failed to seed pool score rows"
-            );
-        }
-    }
     let api_formats =
         provider_key_effective_api_formats(&updated, &provider.provider_type, &endpoints);
 

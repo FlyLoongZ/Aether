@@ -25,20 +25,17 @@ use self::plan::{
 use super::shared::{
     build_quota_snapshot_payload, complete_codex_account_reset, extract_execution_error_message,
     oauth_refresh_auto_removed_result, persist_codex_provider_quota_refresh_state,
-    persist_fenced_provider_quota_refresh_state, provider_auto_remove_banned_keys,
-    provider_auto_remove_quota_exhausted_keys, quota_key_auto_removed,
+    persist_fenced_provider_quota_refresh_state, quota_key_auto_removed,
     quota_refresh_success_invalid_state, reserve_codex_account_reset,
-    should_auto_remove_oauth_invalid_key, CodexAccountResetCompleteResult,
-    CodexAccountResetReserveResult, CodexAccountResetTerminal, ProviderQuotaExecutionOutcome,
+    CodexAccountResetCompleteResult, CodexAccountResetReserveResult, CodexAccountResetTerminal,
+    ProviderQuotaExecutionOutcome,
 };
 use super::ProviderOAuthCredentialFence;
 use crate::host::ProviderHost;
 use aether_admin_api::AdminAppState;
 use aether_contracts::{ContractError, ProxySnapshot};
 use aether_data_contracts::repository::provider_catalog::{
-    ProviderCatalogKeyOAuthCredentialCasDelete,
-    ProviderCatalogUpstreamMetadataNamespaceExpectation, StoredProviderCatalogEndpoint,
-    StoredProviderCatalogKey, StoredProviderCatalogProvider,
+    StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
 use aether_domain_values::provider::redaction::admin_provider_metadata_bucket_safe_json;
 use aether_gateway_handler_support::provider_key_auth::provider_key_is_oauth_managed;

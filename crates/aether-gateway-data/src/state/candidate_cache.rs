@@ -7,8 +7,7 @@ use aether_cache::{optional_strings_weight, value_weight, CacheBudget, CacheWeig
 use aether_data::DataLayerError;
 use aether_data_contracts::repository::candidate_selection::{
     MinimalCandidateSelectionReadRepository, StoredMinimalCandidateSelectionRow,
-    StoredPoolKeyCandidateOrder, StoredPoolKeyCandidateRowsByKeyIdsQuery,
-    StoredPoolKeyCandidateRowsQuery, StoredProviderModelMapping,
+    StoredProviderModelMapping,
 };
 use aether_scheduler_core::row_supports_requested_model_with_model_directives;
 use async_trait::async_trait;
@@ -16,9 +15,6 @@ use tokio::time::timeout;
 use tracing::warn;
 
 const CANDIDATE_CACHE_TTL: Duration = Duration::from_secs(5);
-/// Pool windows are small, keyed by the pool member triple, and cannot be
-/// derived from the format snapshot (see [`CachedMinimalCandidateSelectionReadRepository`]).
-const CANDIDATE_POOL_ROWS_CAPACITY_BYTES: usize = 4 * 1024 * 1024;
 const CANDIDATE_CACHE_MAX_INFLIGHT: usize = 4096;
 #[cfg(all(not(test), not(feature = "testkit")))]
 const CANDIDATE_CACHE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
@@ -90,22 +86,6 @@ impl CacheWeight for CandidateFormatRows {
     }
 }
 
-/// One window of pool-key rows.
-/// They stay on a keyed cache: their order comes from `pak.last_used_at` and
-/// `md5(seed || key id)` on the database side, and
-/// `StoredMinimalCandidateSelectionRow` carries neither.
-#[derive(Debug, Clone)]
-struct CandidatePoolRows(Vec<StoredMinimalCandidateSelectionRow>);
-
-impl CacheWeight for CandidatePoolRows {
-    fn cache_weight(&self) -> usize {
-        value_weight::<Self>(
-            self.0.capacity() * std::mem::size_of::<StoredMinimalCandidateSelectionRow>(),
-        )
-        .saturating_add(self.0.iter().map(candidate_row_weight).sum())
-    }
-}
-
 fn candidate_row_weight(row: &StoredMinimalCandidateSelectionRow) -> usize {
     let strings = row.provider_id.capacity()
         + row.provider_name.capacity()
@@ -157,7 +137,6 @@ pub(super) struct CachedMinimalCandidateSelectionReadRepository {
     /// it to the shared process ledger instead: retention stays bounded without
     /// silently forcing large formats to relist on every request.
     formats: OnceMap<String, CandidateFormatRows, DataLayerError>,
-    pools: OnceMap<CandidatePoolCacheKey, CandidatePoolRows, DataLayerError>,
 }
 
 impl CachedMinimalCandidateSelectionReadRepository {
@@ -173,11 +152,6 @@ impl CachedMinimalCandidateSelectionReadRepository {
             inner,
             formats: OnceMap::builder()
                 .budget(Arc::clone(&budget))
-                .max_inflight(CANDIDATE_CACHE_MAX_INFLIGHT)
-                .build(),
-            pools: OnceMap::builder()
-                .capacity_bytes(CANDIDATE_POOL_ROWS_CAPACITY_BYTES)
-                .budget(budget)
                 .max_inflight(CANDIDATE_CACHE_MAX_INFLIGHT)
                 .build(),
         }
@@ -197,28 +171,6 @@ impl CachedMinimalCandidateSelectionReadRepository {
             })
             .await
             .map_err(|error| error.or_else_load(DataLayerError::TimedOut))
-    }
-
-    async fn pool_rows<F, Fut>(
-        &self,
-        key: CandidatePoolCacheKey,
-        load: F,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError>
-    where
-        F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError>>,
-    {
-        let load_key = key.clone();
-        let rows = self
-            .pools
-            .get_or_load(key, CANDIDATE_CACHE_TTL, || async move {
-                load_with_timeout(&load_key, load())
-                    .await
-                    .map(CandidatePoolRows)
-            })
-            .await
-            .map_err(|error| error.or_else_load(DataLayerError::TimedOut))?;
-        Ok(rows.0.clone())
     }
 }
 
@@ -280,7 +232,6 @@ where
 impl MinimalCandidateSelectionReadRepository for CachedMinimalCandidateSelectionReadRepository {
     fn clear_local_cache(&self) {
         self.formats.invalidate_all();
-        self.pools.invalidate_all();
         self.inner.clear_local_cache();
     }
 
@@ -321,138 +272,6 @@ impl MinimalCandidateSelectionReadRepository for CachedMinimalCandidateSelection
             .format_rows(api_format)
             .await?
             .by_requested_model(requested_model_name, api_format))
-    }
-
-    async fn list_pool_key_rows_for_group(
-        &self,
-        query: &StoredPoolKeyCandidateRowsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        let key = CandidatePoolCacheKey::Group {
-            api_format: normalize_api_format_key(&query.api_format),
-            provider_id: query.provider_id.clone(),
-            endpoint_id: query.endpoint_id.clone(),
-            model_id: query.model_id.clone(),
-            selected_provider_model_name: query.selected_provider_model_name.clone(),
-            order: CandidatePoolOrderKey::from(&query.order),
-            offset: query.offset,
-            limit: query.limit,
-        };
-        self.pool_rows(key, || self.inner.list_pool_key_rows_for_group(query))
-            .await
-    }
-
-    async fn list_pool_key_rows_for_group_key_ids(
-        &self,
-        query: &StoredPoolKeyCandidateRowsByKeyIdsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        let key = CandidatePoolCacheKey::GroupKeyIds {
-            api_format: normalize_api_format_key(&query.api_format),
-            provider_id: query.provider_id.clone(),
-            endpoint_id: query.endpoint_id.clone(),
-            model_id: query.model_id.clone(),
-            selected_provider_model_name: query.selected_provider_model_name.clone(),
-            key_ids: query.key_ids.clone(),
-        };
-        self.pool_rows(key, || {
-            self.inner.list_pool_key_rows_for_group_key_ids(query)
-        })
-        .await
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum CandidatePoolCacheKey {
-    Group {
-        api_format: String,
-        provider_id: String,
-        endpoint_id: String,
-        model_id: String,
-        selected_provider_model_name: String,
-        order: CandidatePoolOrderKey,
-        offset: u32,
-        limit: u32,
-    },
-    GroupKeyIds {
-        api_format: String,
-        provider_id: String,
-        endpoint_id: String,
-        model_id: String,
-        selected_provider_model_name: String,
-        key_ids: Vec<String>,
-    },
-}
-
-impl CacheWeight for CandidatePoolCacheKey {
-    fn cache_weight(&self) -> usize {
-        let owned = match self {
-            Self::Group {
-                api_format,
-                provider_id,
-                endpoint_id,
-                model_id,
-                selected_provider_model_name,
-                order,
-                ..
-            } => {
-                api_format.capacity()
-                    + provider_id.capacity()
-                    + endpoint_id.capacity()
-                    + model_id.capacity()
-                    + selected_provider_model_name.capacity()
-                    + order.cache_weight()
-            }
-            Self::GroupKeyIds {
-                api_format,
-                provider_id,
-                endpoint_id,
-                model_id,
-                selected_provider_model_name,
-                key_ids,
-            } => {
-                api_format.capacity()
-                    + provider_id.capacity()
-                    + endpoint_id.capacity()
-                    + model_id.capacity()
-                    + selected_provider_model_name.capacity()
-                    + value_weight::<Vec<String>>(
-                        key_ids.capacity() * std::mem::size_of::<String>(),
-                    )
-                    + key_ids.iter().map(|id| id.capacity()).sum::<usize>()
-            }
-        };
-        value_weight::<Self>(owned)
-    }
-}
-
-impl CacheWeight for CandidatePoolOrderKey {
-    fn cache_weight(&self) -> usize {
-        match self {
-            Self::LoadBalance { seed } => seed.capacity(),
-            Self::InternalPriority | Self::Lru | Self::CacheAffinity | Self::SingleAccount => 0,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum CandidatePoolOrderKey {
-    InternalPriority,
-    Lru,
-    CacheAffinity,
-    SingleAccount,
-    LoadBalance { seed: String },
-}
-
-impl From<&StoredPoolKeyCandidateOrder> for CandidatePoolOrderKey {
-    fn from(order: &StoredPoolKeyCandidateOrder) -> Self {
-        match order {
-            StoredPoolKeyCandidateOrder::InternalPriority => Self::InternalPriority,
-            StoredPoolKeyCandidateOrder::Lru => Self::Lru,
-            StoredPoolKeyCandidateOrder::CacheAffinity => Self::CacheAffinity,
-            StoredPoolKeyCandidateOrder::SingleAccount => Self::SingleAccount,
-            StoredPoolKeyCandidateOrder::LoadBalance { seed } => {
-                Self::LoadBalance { seed: seed.clone() }
-            }
-        }
     }
 }
 
@@ -526,20 +345,6 @@ mod tests {
         ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
             self.load().await
         }
-
-        async fn list_pool_key_rows_for_group(
-            &self,
-            _query: &StoredPoolKeyCandidateRowsQuery,
-        ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-            self.load().await
-        }
-
-        async fn list_pool_key_rows_for_group_key_ids(
-            &self,
-            _query: &StoredPoolKeyCandidateRowsByKeyIdsQuery,
-        ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-            self.load().await
-        }
     }
 
     /// The first load never answers; later loads return immediately.
@@ -588,20 +393,6 @@ mod tests {
             &self,
             _api_format: &str,
             _requested_model_name: &str,
-        ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-            self.load().await
-        }
-
-        async fn list_pool_key_rows_for_group(
-            &self,
-            _query: &StoredPoolKeyCandidateRowsQuery,
-        ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-            self.load().await
-        }
-
-        async fn list_pool_key_rows_for_group_key_ids(
-            &self,
-            _query: &StoredPoolKeyCandidateRowsByKeyIdsQuery,
         ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
             self.load().await
         }
@@ -797,49 +588,6 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn load_balance_seeds_get_their_own_entries() {
-        let inner = Arc::new(StubCandidateSelectionRepository {
-            calls: AtomicUsize::new(0),
-            delay: Duration::ZERO,
-            rows: vec![
-                sample_row("key-a", 1),
-                sample_row("key-b", 2),
-                sample_row("key-c", 3),
-            ],
-        });
-        let cache = CachedMinimalCandidateSelectionReadRepository::new(inner.clone());
-        let query = |seed: &str| StoredPoolKeyCandidateRowsQuery {
-            api_format: "openai:chat".to_string(),
-            provider_id: "provider-1".to_string(),
-            endpoint_id: "endpoint-1".to_string(),
-            model_id: "model-1".to_string(),
-            selected_provider_model_name: "mock-model".to_string(),
-            order: StoredPoolKeyCandidateOrder::LoadBalance {
-                seed: seed.to_string(),
-            },
-            offset: 0,
-            limit: 2,
-        };
-
-        cache
-            .list_pool_key_rows_for_group(&query("seed-a"))
-            .await
-            .unwrap();
-        cache
-            .list_pool_key_rows_for_group(&query("seed-b"))
-            .await
-            .unwrap();
-        assert_eq!(inner.calls(), 2);
-
-        let repeated = cache
-            .list_pool_key_rows_for_group(&query("seed-a"))
-            .await
-            .unwrap();
-        assert_eq!(inner.calls(), 2);
-        assert_eq!(repeated.len(), 3);
-    }
-
     /// A caller that paged through a version keeps reading that version even
     /// after the entry is invalidated: its offsets address the rows it started
     /// with, and no second read can move them.
@@ -898,10 +646,6 @@ mod tests {
         cache.pin_api_format_rows("openai:chat").await.unwrap();
 
         assert_eq!(inner.calls(), 2);
-    }
-
-    fn sample_row(key_id: &str, key_internal_priority: i32) -> StoredMinimalCandidateSelectionRow {
-        sample_row_for(key_id, key_internal_priority, "mock-model")
     }
 
     fn sample_row_for(

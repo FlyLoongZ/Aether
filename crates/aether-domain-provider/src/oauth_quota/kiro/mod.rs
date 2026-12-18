@@ -6,8 +6,8 @@ use self::plan::execute_kiro_quota_plan;
 use super::shared::{
     build_quota_snapshot_payload, extract_execution_error_message, now_instant,
     oauth_refresh_auto_removed_result, persist_credential_fenced_provider_quota_refresh_state,
-    persist_quota_oauth_refresh_failure_state, provider_auto_remove_quota_exhausted_keys,
-    quota_refresh_success_invalid_state, ProviderQuotaExecutionOutcome,
+    persist_quota_oauth_refresh_failure_state, quota_refresh_success_invalid_state,
+    ProviderQuotaExecutionOutcome,
 };
 use crate::host::ProviderHost;
 use aether_admin_api::AdminAppState;
@@ -77,41 +77,6 @@ fn kiro_quota_refresh_failure_message(err: &AdminLocalOAuthRefreshError) -> Stri
 ///
 /// The read comes after the quota write, so `latest_key` is the just-persisted snapshot. Not a
 /// capability: the crate's other capabilities compose it.
-pub(super) async fn cleanup_provider_catalog_key_if_current<H: ProviderHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
-    provider: &StoredProviderCatalogProvider,
-    key_id: &str,
-) -> Result<bool, ContractError> {
-    let key_ids = [key_id.to_string()];
-    let Some(key) = state
-        .read_provider_catalog_keys_by_ids(&key_ids)
-        .await?
-        .into_iter()
-        .next()
-    else {
-        return Ok(false);
-    };
-    if key.provider_id != provider.id
-        || !aether_domain_values::provider::pool::admin_pool_key_account_quota_exhausted(
-            &key,
-            provider.provider_type.as_str(),
-        )
-    {
-        return Ok(false);
-    }
-
-    crate::pool::runtime::clear_admin_provider_pool_cooldown(state, &provider.id, &key.id).await;
-    crate::pool::runtime::reset_admin_provider_pool_cost(state, &provider.id, &key.id).await;
-    let deleted = state.delete_provider_catalog_key(&key.id).await?;
-    if deleted {
-        let deleted_key_ids = [key.id.clone()];
-        state
-            .cleanup_deleted_provider_catalog_refs(&provider.id, false, &[], &deleted_key_ids)
-            .await?;
-    }
-    Ok(deleted)
-}
-
 pub async fn refresh_kiro_provider_quota_locally<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     provider: &StoredProviderCatalogProvider,
@@ -123,8 +88,6 @@ pub async fn refresh_kiro_provider_quota_locally<H: ProviderHost + ?Sized>(
     let mut success_count = 0usize;
     let mut failed_count = 0usize;
     let mut auto_removed_count = 0usize;
-    let auto_remove_quota_exhausted_keys =
-        provider_auto_remove_quota_exhausted_keys(provider.config.as_ref());
 
     for key in keys {
         let transport = match state
@@ -332,16 +295,6 @@ pub async fn refresh_kiro_provider_quota_locally<H: ProviderHost + ?Sized>(
             continue;
         }
 
-        let auto_removed_quota_exhausted = if auto_remove_quota_exhausted_keys {
-            cleanup_provider_catalog_key_if_current(state, provider, &key.id).await?
-        } else {
-            false
-        };
-        if auto_removed_quota_exhausted {
-            auto_removed_count += 1;
-            status = "quota_exhausted".to_string();
-        }
-
         if status == "success" {
             success_count += 1;
         } else {
@@ -367,10 +320,6 @@ pub async fn refresh_kiro_provider_quota_locally<H: ProviderHost + ?Sized>(
             metadata_update.as_ref(),
         ) {
             payload.insert("quota_snapshot".to_string(), quota_snapshot);
-        }
-        if auto_removed_quota_exhausted {
-            payload.insert("auto_removed".to_string(), json!(true));
-            payload.insert("auto_removed_quota_exhausted".to_string(), json!(true));
         }
         results.push(serde_json::Value::Object(payload));
     }

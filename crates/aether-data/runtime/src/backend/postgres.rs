@@ -30,9 +30,6 @@ use aether_data_contracts::repository::management_tokens::{
 use aether_data_contracts::repository::oauth_providers::{
     OAuthProviderReadRepository, OAuthProviderWriteRepository,
 };
-use aether_data_contracts::repository::pool_scores::{
-    PoolMemberScoreWriteRepository, PoolScoreReadRepository,
-};
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogReadRepository, ProviderCatalogWriteRepository,
 };
@@ -49,7 +46,6 @@ use aether_data_contracts::repository::settlement::SettlementWriteRepository;
 use aether_data_contracts::repository::usage::{UsageReadRepository, UsageWriteRepository};
 use aether_data_contracts::repository::users::UserReadRepository;
 use aether_data_contracts::repository::wallet::{WalletReadRepository, WalletWriteRepository};
-use aether_data_postgres::PostgresPoolMemberScoreRepository;
 use aether_data_postgres::PostgresRoutingGroupRepository;
 use aether_data_postgres::SqlxAnnouncementReadRepository;
 use aether_data_postgres::SqlxAuthApiKeySnapshotReadRepository;
@@ -204,14 +200,6 @@ impl PostgresBackend {
 
     pub fn provider_catalog_write_repository(&self) -> Arc<dyn ProviderCatalogWriteRepository> {
         Arc::new(SqlxProviderCatalogReadRepository::new(self.pool_clone()))
-    }
-
-    pub fn pool_score_read_repository(&self) -> Arc<dyn PoolScoreReadRepository> {
-        Arc::new(PostgresPoolMemberScoreRepository::new(self.pool_clone()))
-    }
-
-    pub fn pool_score_write_repository(&self) -> Arc<dyn PoolMemberScoreWriteRepository> {
-        Arc::new(PostgresPoolMemberScoreRepository::new(self.pool_clone()))
     }
 
     pub fn routing_group_read_repository(&self) -> Arc<dyn RoutingGroupReadRepository> {

@@ -149,28 +149,6 @@ pub fn resolve_provider_quota_execution_timeouts(
     timeouts
 }
 
-pub fn provider_auto_remove_banned_keys(config: Option<&serde_json::Value>) -> bool {
-    admin_provider_quota_pure::provider_auto_remove_banned_keys(config)
-}
-
-pub fn provider_auto_remove_quota_exhausted_keys(config: Option<&serde_json::Value>) -> bool {
-    admin_provider_quota_pure::provider_auto_remove_quota_exhausted_keys(config)
-}
-
-pub fn should_auto_remove_oauth_invalid_key(
-    key: &StoredProviderCatalogKey,
-    candidate_reason: Option<&str>,
-    access_token_invalid_proven: bool,
-    now_unix_secs: u64,
-) -> bool {
-    admin_provider_quota_pure::should_auto_remove_oauth_invalid_key(
-        key,
-        candidate_reason,
-        access_token_invalid_proven,
-        now_unix_secs,
-    )
-}
-
 pub async fn persist_quota_oauth_refresh_failure_state<H: ProviderHost + ?Sized>(
     state: &AdminAppState<'_, H>,
     transport: &AdminGatewayProviderTransportSnapshot,

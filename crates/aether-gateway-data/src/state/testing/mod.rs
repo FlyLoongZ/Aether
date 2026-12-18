@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
 use aether_data_contracts::repository::candidates::RequestCandidateRepository;
-use aether_data_contracts::repository::pool_scores::PoolMemberScoreRepository;
 use aether_data_contracts::repository::quota::ProviderQuotaRepository;
 use aether_data_contracts::repository::routing_profiles::{
     StoredRoutingGroup, StoredRoutingGroupBinding, StoredRoutingGroupVersion,
@@ -18,13 +17,12 @@ use super::{
     GeminiFileMappingReadRepository, GeminiFileMappingWriteRepository, GlobalModelReadRepository,
     GlobalModelWriteRepository, ManagementTokenReadRepository, ManagementTokenWriteRepository,
     MinimalCandidateSelectionReadRepository, OAuthProviderReadRepository,
-    OAuthProviderWriteRepository, PoolMemberScoreWriteRepository, PoolScoreReadRepository,
-    ProviderCatalogReadRepository, ProviderCatalogWriteRepository, ProviderQuotaReadRepository,
-    ProviderQuotaWriteRepository, ProxyNodeReadRepository, ProxyNodeWriteRepository,
-    RequestCandidateReadRepository, RequestCandidateWriteRepository, RoutingGroupReadRepository,
-    RoutingGroupWriteRepository, SettlementWriteRepository, StoredSystemConfigEntry,
-    StoredUserPreferenceRecord, UsageReadRepository, UsageWriteRepository, UserReadRepository,
-    WalletReadRepository, WalletWriteRepository,
+    OAuthProviderWriteRepository, ProviderCatalogReadRepository, ProviderCatalogWriteRepository,
+    ProviderQuotaReadRepository, ProviderQuotaWriteRepository, ProxyNodeReadRepository,
+    ProxyNodeWriteRepository, RequestCandidateReadRepository, RequestCandidateWriteRepository,
+    RoutingGroupReadRepository, RoutingGroupWriteRepository, SettlementWriteRepository,
+    StoredSystemConfigEntry, StoredUserPreferenceRecord, UsageReadRepository, UsageWriteRepository,
+    UserReadRepository, WalletReadRepository, WalletWriteRepository,
 };
 
 mod announcements;
@@ -189,17 +187,6 @@ impl GatewayDataState {
         let provider_catalog_writer: Arc<dyn ProviderCatalogWriteRepository> = repository;
         self.provider_catalog_reader = Some(provider_catalog_reader);
         self.provider_catalog_writer = Some(provider_catalog_writer);
-        self
-    }
-
-    pub fn with_pool_score_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
-    where
-        T: PoolMemberScoreRepository + 'static,
-    {
-        let pool_score_reader: Arc<dyn PoolScoreReadRepository> = repository.clone();
-        let pool_score_writer: Arc<dyn PoolMemberScoreWriteRepository> = repository;
-        self.pool_score_reader = Some(pool_score_reader);
-        self.pool_score_writer = Some(pool_score_writer);
         self
     }
 

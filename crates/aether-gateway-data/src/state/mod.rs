@@ -41,7 +41,6 @@ use aether_data_contracts::repository::billing::{
 };
 use aether_data_contracts::repository::candidate_selection::{
     MinimalCandidateSelectionReadRepository, StoredMinimalCandidateSelectionRow,
-    StoredPoolKeyCandidateRowsByKeyIdsQuery, StoredPoolKeyCandidateRowsQuery,
 };
 use aether_data_contracts::repository::candidates::{
     PublicHealthStatusCount, PublicHealthTimelineBucket, RequestCandidateReadRepository,
@@ -68,12 +67,6 @@ use aether_data_contracts::repository::management_tokens::{
 use aether_data_contracts::repository::oauth_providers::{
     OAuthProviderReadRepository, OAuthProviderWriteRepository, StoredOAuthProviderConfig,
     UpsertOAuthProviderConfigRecord,
-};
-use aether_data_contracts::repository::pool_scores::{
-    GetPoolMemberScoresByIdsQuery, ListPoolMemberScoresQuery, ListRankedPoolMembersQuery,
-    PoolMemberIdentity, PoolMemberProbeAttempt, PoolMemberProbeResult, PoolMemberScheduleFeedback,
-    PoolMemberScoreWriteRepository, PoolScoreReadRepository, StoredPoolMemberScore,
-    UpsertPoolMemberScore,
 };
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyAdaptiveStateUpdate, ProviderCatalogKeyAdminCasUpdate,
@@ -161,8 +154,6 @@ pub struct GatewayDataState {
     request_candidate_writer: Option<Arc<dyn RequestCandidateWriteRepository>>,
     provider_catalog_reader: Option<Arc<dyn ProviderCatalogReadRepository>>,
     provider_catalog_writer: Option<Arc<dyn ProviderCatalogWriteRepository>>,
-    pool_score_reader: Option<Arc<dyn PoolScoreReadRepository>>,
-    pool_score_writer: Option<Arc<dyn PoolMemberScoreWriteRepository>>,
     provider_quota_reader: Option<Arc<dyn ProviderQuotaReadRepository>>,
     provider_quota_writer: Option<Arc<dyn ProviderQuotaWriteRepository>>,
     routing_group_reader: Option<Arc<dyn RoutingGroupReadRepository>>,
@@ -404,8 +395,6 @@ impl fmt::Debug for GatewayDataState {
                 "has_provider_catalog_writer",
                 &self.provider_catalog_writer.is_some(),
             )
-            .field("has_pool_score_reader", &self.pool_score_reader.is_some())
-            .field("has_pool_score_writer", &self.pool_score_writer.is_some())
             .field(
                 "has_provider_quota_reader",
                 &self.provider_quota_reader.is_some(),
@@ -444,7 +433,6 @@ mod catalog;
 mod core;
 mod integrations;
 mod models;
-mod pool_scores;
 mod provider_catalog_cache;
 mod request_candidate_cache;
 mod routing_group_cache;
