@@ -1,4 +1,4 @@
-use crate::ai_serving::{AiExecutionDecision, AiExecutionPlanPayload, GatewayControlDecision};
+use crate::ai_serving::{AiExecutionDecision, GatewayControlDecision};
 use crate::{AppState, GatewayError};
 
 mod antigravity;
@@ -96,42 +96,4 @@ pub(crate) async fn maybe_build_stream_decision_payload(
     .await
 }
 
-pub(crate) async fn maybe_build_sync_plan_payload(
-    state: &AppState,
-    parts: &http::request::Parts,
-    trace_id: &str,
-    decision: &GatewayControlDecision,
-    body_json: &serde_json::Value,
-    body_base64: Option<&str>,
-    body_is_empty: bool,
-) -> Result<Option<AiExecutionPlanPayload>, GatewayError> {
-    decision::maybe_build_sync_plan_payload_impl(
-        state,
-        parts,
-        trace_id,
-        decision,
-        body_json,
-        body_base64,
-        body_is_empty,
-    )
-    .await
-}
-
-pub(crate) async fn maybe_build_stream_plan_payload(
-    state: &AppState,
-    parts: &http::request::Parts,
-    trace_id: &str,
-    decision: &GatewayControlDecision,
-    body_json: &serde_json::Value,
-    body_base64: Option<&str>,
-) -> Result<Option<AiExecutionPlanPayload>, GatewayError> {
-    decision::maybe_build_stream_plan_payload_impl(
-        state,
-        parts,
-        trace_id,
-        decision,
-        body_json,
-        body_base64,
-    )
-    .await
-}
+pub(crate) use self::decision::{maybe_build_stream_plan_payload, maybe_build_sync_plan_payload};

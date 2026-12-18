@@ -27,7 +27,7 @@ use aether_ai_serving::{
     build_ai_stream_execution_plan_payload, build_ai_sync_execution_plan_payload,
 };
 
-pub(crate) async fn maybe_build_sync_plan_payload_impl(
+pub(crate) async fn maybe_build_sync_plan_payload(
     state: &AppState,
     parts: &http::request::Parts,
     trace_id: &str,
@@ -56,7 +56,7 @@ pub(crate) async fn maybe_build_sync_plan_payload_impl(
     build_sync_plan_payload_from_decision(parts, body_json, plan_kind, payload)
 }
 
-pub(crate) async fn maybe_build_stream_plan_payload_impl(
+pub(crate) async fn maybe_build_stream_plan_payload(
     state: &AppState,
     parts: &http::request::Parts,
     trace_id: &str,

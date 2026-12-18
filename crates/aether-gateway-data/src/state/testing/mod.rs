@@ -515,17 +515,6 @@ impl GatewayDataState {
         }
     }
 
-    pub fn with_auth_module_repository_for_tests<T>(repository: Arc<T>) -> Self
-    where
-        T: AuthModuleReadRepository + 'static,
-    {
-        let auth_module_reader: Arc<dyn AuthModuleReadRepository> = repository;
-        Self {
-            auth_module_reader: Some(auth_module_reader),
-            ..Self::default()
-        }
-    }
-
     pub fn attach_auth_module_repository_for_tests<T>(mut self, repository: Arc<T>) -> Self
     where
         T: AuthModuleReadRepository + 'static,

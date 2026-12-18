@@ -1740,35 +1740,6 @@ async fn apply_sync_success_effects(
     .await;
 }
 
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)] // internal function, grouping would add unnecessary indirection
-pub(crate) async fn execute_execution_runtime_sync(
-    state: &AppState,
-    request_path: &str,
-    plan: ExecutionPlan,
-    trace_id: &str,
-    decision: &GatewayControlDecision,
-    plan_kind: &str,
-    report_kind: Option<String>,
-    report_context: Option<serde_json::Value>,
-) -> Result<Option<Response<Body>>, GatewayError> {
-    execute_execution_runtime_sync_impl(
-        state,
-        request_path,
-        plan,
-        trace_id,
-        decision,
-        plan_kind,
-        report_kind,
-        report_context,
-        true,
-        None,
-        None,
-        None,
-    )
-    .await
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn execute_execution_runtime_sync_with_retry_scope(
     state: &AppState,
@@ -3486,7 +3457,7 @@ mod tests {
         let plan_for_exec = plan.clone();
         let report_context_for_exec = report_context.clone();
         let exec = tokio::spawn(async move {
-            execute_execution_runtime_sync(
+            execute_execution_runtime_sync_impl(
                 &state_for_exec,
                 "/v1/chat/completions",
                 plan_for_exec,
@@ -3495,6 +3466,10 @@ mod tests {
                 "openai_chat_sync",
                 Some("openai_chat_sync".to_string()),
                 report_context_for_exec,
+                true,
+                None,
+                None,
+                None,
             )
             .await
         });
