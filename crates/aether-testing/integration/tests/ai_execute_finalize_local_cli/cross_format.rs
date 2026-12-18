@@ -2,7 +2,6 @@ use super::{
     any, build_router_with_state, json, start_server, to_bytes, Arc, Body, Json, Mutex, Request,
     Router, StatusCode, TRACE_ID_HEADER,
 };
-use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_ai_formats::openai_responses_message_item_id;
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
@@ -19,6 +18,9 @@ use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
 use aether_gateway_data::GatewayDataState;
+use aether_integration_tests::support::ai_execute_support::{
+    hash_api_key, seal_catalog_api_key, seal_catalog_auth_config,
+};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_executes_openai_responses_cross_format_upstream_stream_via_local_finalize_response(
@@ -37,7 +39,7 @@ async fn gateway_executes_openai_responses_cross_format_upstream_stream_via_loca
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -49,8 +51,8 @@ async fn gateway_executes_openai_responses_cross_format_upstream_stream_via_loca
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-cli-gemini-finalize-local-1",
                 provider_name: "gemini",
                 provider_type: "custom",
@@ -112,8 +114,8 @@ async fn gateway_executes_openai_responses_cross_format_upstream_stream_via_loca
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(
-            &crate::ai_execute_support::CatalogKeySpec {
+        aether_integration_tests::support::ai_execute_support::provider_catalog_key(
+            &aether_integration_tests::support::ai_execute_support::CatalogKeySpec {
                 id_suffix: "openai-cli-gemini-finalize-local-1",
                 key_name: "prod",
                 auth_type: "bearer",
@@ -346,7 +348,7 @@ async fn gateway_executes_openai_responses_cross_format_function_call_upstream_s
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -358,8 +360,8 @@ async fn gateway_executes_openai_responses_cross_format_function_call_upstream_s
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-cli-gemini-tool-finalize-local-1",
                 provider_name: "gemini",
                 provider_type: "custom",
@@ -421,8 +423,8 @@ async fn gateway_executes_openai_responses_cross_format_function_call_upstream_s
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(
-            &crate::ai_execute_support::CatalogKeySpec {
+        aether_integration_tests::support::ai_execute_support::provider_catalog_key(
+            &aether_integration_tests::support::ai_execute_support::CatalogKeySpec {
                 id_suffix: "openai-cli-gemini-tool-finalize-local-1",
                 key_name: "prod",
                 auth_type: "bearer",
@@ -671,7 +673,7 @@ async fn gateway_executes_openai_responses_antigravity_cross_format_upstream_str
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -683,8 +685,8 @@ async fn gateway_executes_openai_responses_antigravity_cross_format_upstream_str
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-cli-antigravity-finalize-local-1",
                 provider_name: "antigravity",
                 provider_type: "antigravity",
@@ -806,10 +808,11 @@ async fn gateway_executes_openai_responses_antigravity_cross_format_upstream_str
                 let (parts, body) = request.into_parts();
                 let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
                 *seen_refresh_inner.lock().expect("mutex should lock") = Some(SeenRefreshRequest {
-                    content_type: crate::ai_execute_support::header_string(
-                        &parts.headers,
-                        http::header::CONTENT_TYPE,
-                    ),
+                    content_type:
+                        aether_integration_tests::support::ai_execute_support::header_string(
+                            &parts.headers,
+                            http::header::CONTENT_TYPE,
+                        ),
                     body: String::from_utf8(raw_body.to_vec())
                         .expect("refresh body should be utf8"),
                 });

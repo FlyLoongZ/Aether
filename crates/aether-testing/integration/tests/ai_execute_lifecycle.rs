@@ -12,9 +12,9 @@ use http::header::HeaderValue;
 use http::StatusCode;
 use serde_json::json;
 
-mod ai_execute_support;
-
-use ai_execute_support::{next_non_keepalive_chunk, start_server};
+use aether_integration_tests::support::ai_execute_support::{
+    next_non_keepalive_chunk, start_server,
+};
 
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
@@ -32,7 +32,7 @@ use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_gateway_data::GatewayDataState;
 
-use crate::ai_execute_support::hash_api_key;
+use aether_integration_tests::support::ai_execute_support::hash_api_key;
 
 async fn build_cancelling_gateway(state: aether_gateway::AppState) -> Router {
     state
@@ -53,32 +53,37 @@ async fn build_cancelling_gateway(state: aether_gateway::AppState) -> Router {
     build_router_with_state(state)
 }
 
-const LOCAL_OPENAI_SPEC: crate::ai_execute_support::LocalOpenAiSpec<'_> =
-    crate::ai_execute_support::LocalOpenAiSpec {
-        id_suffix: "openai-lifecycle-local-1",
-        provider_name: "openai",
-        provider_priority: 2,
-        secret: "sk-upstream-openai",
-    };
+const LOCAL_OPENAI_SPEC: aether_integration_tests::support::ai_execute_support::LocalOpenAiSpec<
+    '_,
+> = aether_integration_tests::support::ai_execute_support::LocalOpenAiSpec {
+    id_suffix: "openai-lifecycle-local-1",
+    provider_name: "openai",
+    provider_priority: 2,
+    secret: "sk-upstream-openai",
+};
 
 fn sample_local_openai_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-    crate::ai_execute_support::local_openai_auth_snapshot(api_key_id, user_id)
+    aether_integration_tests::support::ai_execute_support::local_openai_auth_snapshot(
+        api_key_id, user_id,
+    )
 }
 
 fn sample_local_openai_candidate_row() -> StoredMinimalCandidateSelectionRow {
-    crate::ai_execute_support::local_openai_candidate_row(&LOCAL_OPENAI_SPEC)
+    aether_integration_tests::support::ai_execute_support::local_openai_candidate_row(
+        &LOCAL_OPENAI_SPEC,
+    )
 }
 
 fn sample_local_openai_provider() -> StoredProviderCatalogProvider {
-    crate::ai_execute_support::local_openai_provider(&LOCAL_OPENAI_SPEC)
+    aether_integration_tests::support::ai_execute_support::local_openai_provider(&LOCAL_OPENAI_SPEC)
 }
 
 fn sample_local_openai_key() -> StoredProviderCatalogKey {
-    crate::ai_execute_support::local_openai_key(&LOCAL_OPENAI_SPEC)
+    aether_integration_tests::support::ai_execute_support::local_openai_key(&LOCAL_OPENAI_SPEC)
 }
 
 fn sample_local_openai_endpoint() -> StoredProviderCatalogEndpoint {
-    crate::ai_execute_support::local_openai_endpoint(
+    aether_integration_tests::support::ai_execute_support::local_openai_endpoint(
         &LOCAL_OPENAI_SPEC,
         "https://api.openai.example/v1",
     )

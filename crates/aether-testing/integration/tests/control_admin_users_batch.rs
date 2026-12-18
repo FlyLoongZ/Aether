@@ -1,8 +1,6 @@
 //! Migrated from the gateway crate's private `admin::users_batch` scenarios.
 
-mod control_admin_users_support;
-
-use control_admin_users_support::*;
+use aether_integration_tests::support::control_admin_users_support::*;
 
 use aether_gateway::build_router_with_state;
 

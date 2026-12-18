@@ -10,6 +10,8 @@
 
 #![allow(dead_code)] // every integration target links only part of this module
 
+pub mod crud;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -31,7 +33,7 @@ use base64::Engine as _;
 use chrono::{TimeZone, Utc};
 use serde_json::json;
 
-use crate::frontdoor_support::start_unproxied_upstream;
+use super::frontdoor_support::start_unproxied_upstream;
 
 /// Token the gateway's own fixtures pre-mark as verified.
 pub const TEST_EMAIL_VERIFICATION_TOKEN: &str =

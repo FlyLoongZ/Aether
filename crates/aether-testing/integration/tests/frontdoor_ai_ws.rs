@@ -30,12 +30,10 @@ use serde_json::json;
 use tokio::sync::oneshot;
 use tokio_tungstenite::tungstenite::Message as UpstreamWebSocketMessage;
 
-mod frontdoor_ai_support;
-
 use aether_gateway_fixtures::{
     sample_endpoint, sample_key, sample_provider, seal_catalog_auth_config,
 };
-use frontdoor_ai_support::{
+use aether_integration_tests::support::frontdoor_ai_support::{
     codex_catalog_provider, codex_live_catalog_endpoint, codex_live_catalog_key,
     codex_live_snapshot, connect_gateway_websocket, hash_api_key,
     mock_codex_live_sideband_websocket, mock_codex_live_websocket, mock_openai_realtime_websocket,
@@ -81,10 +79,11 @@ async fn gateway_relays_openai_realtime_audio_and_future_events_opaquely() {
             row,
         ]));
 
-    let mut downstream_snapshot = frontdoor_ai_support::unrestricted_models_snapshot(
-        "gateway-key-openai-realtime",
-        "user-openai-realtime",
-    );
+    let mut downstream_snapshot =
+        aether_integration_tests::support::frontdoor_ai_support::unrestricted_models_snapshot(
+            "gateway-key-openai-realtime",
+            "user-openai-realtime",
+        );
     downstream_snapshot.user_allowed_providers = Some(vec!["openai".to_string()]);
     downstream_snapshot.api_key_allowed_providers = Some(vec!["openai".to_string()]);
     downstream_snapshot.user_allowed_api_formats = Some(vec!["openai:realtime".to_string()]);

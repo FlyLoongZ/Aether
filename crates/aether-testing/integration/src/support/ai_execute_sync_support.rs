@@ -14,6 +14,8 @@
 #![allow(dead_code)] // every integration target links only part of this module
 #![allow(unused_imports)] // the prelude re-exports the union of all sync fixtures
 
+pub use super::support_common::*;
+
 pub use aether_contracts::headers::{
     EXECUTION_PATH_HEADER, LOCAL_EXECUTION_RUNTIME_MISS_REASON_HEADER, TRACE_ID_HEADER,
 };
@@ -69,37 +71,6 @@ pub const EXECUTION_PATH_EXECUTION_RUNTIME_SYNC: &str = "execution_runtime_sync"
 /// The app constant lives in the gateway's private `system_features` module;
 /// integration scenarios seed the same wire config key the admin surface writes.
 pub const ENABLE_MODEL_DIRECTIVES_CONFIG_KEY: &str = "enable_model_directives";
-
-/// Hex SHA-256 of an API key, as the API-key record stores it.
-pub fn hash_api_key(value: &str) -> String {
-    aether_gateway_fixtures::sha256_hex(value)
-}
-
-/// Spawn a router on a loopback port and return its base URL plus the handle
-/// that keeps it alive. The handle aborts the server when it drops, which is
-/// what the gateway crate's `start_server` join-handle `abort()` calls did.
-pub async fn start_server(router: Router) -> (String, SpawnedServer) {
-    let server = SpawnedServer::start(router)
-        .await
-        .expect("test server should start");
-    (server.base_url().to_string(), server)
-}
-
-/// Wait for a condition that a background task satisfies.
-pub async fn wait_until(timeout_ms: u64, mut predicate: impl FnMut() -> bool) {
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
-    loop {
-        if predicate() {
-            return;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "condition not met within {}ms",
-            timeout_ms
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-}
 
 /// Build the real proxy-node repository used by execution-runtime fixtures.
 ///

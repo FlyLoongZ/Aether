@@ -1,9 +1,6 @@
 //! Dashboard scenarios migrated out of the gateway crate's private
 //! `public_support::dashboard` module: stats and daily stats.
 
-mod frontdoor_support;
-mod public_support_support;
-
 use std::sync::Arc;
 
 use aether_data_contracts::repository::auth::{
@@ -21,8 +18,8 @@ use axum::http::StatusCode;
 use chrono::Utc;
 use serde_json::json;
 
-use frontdoor_support::*;
-use public_support_support::*;
+use aether_integration_tests::support::frontdoor_support::*;
+use aether_integration_tests::support::public_support_support::*;
 
 use aether_data_contracts::repository::billing::{
     BillingReadRepository, StoredBillingModelContext, UserDailyQuotaAvailabilityRecord,

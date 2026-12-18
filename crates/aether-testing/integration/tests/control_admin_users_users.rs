@@ -5,9 +5,7 @@
 //! through the router with the fixture administrator (and the scenario's own
 //! users/sessions) seeded into the data-layer user reader.
 
-mod control_admin_users_support;
-
-use control_admin_users_support::*;
+use aether_integration_tests::support::control_admin_users_support::*;
 
 use aether_gateway::build_router_with_state;
 

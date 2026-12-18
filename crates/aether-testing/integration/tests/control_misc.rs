@@ -5,7 +5,6 @@
 //! through a spawned gateway and seed the fixture administrator into the data
 //! layer the production admin gate reads.
 
-mod control_misc_support;
 mod adaptive {
     use std::sync::{Arc, Mutex};
 
@@ -19,8 +18,8 @@ mod adaptive {
     use http::StatusCode;
     use serde_json::json;
 
-    use crate::control_misc_support::*;
     use aether_gateway_data::GatewayDataState;
+    use aether_integration_tests::support::control_misc_support::*;
 
     fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
         chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
@@ -422,8 +421,8 @@ mod provider_strategy {
     use axum::{extract::Request, Router};
     use http::{Method, StatusCode};
 
-    use crate::control_misc_support::*;
     use aether_gateway_data::GatewayDataState;
+    use aether_integration_tests::support::control_misc_support::*;
 
     async fn assert_provider_strategy_route_returns_local_503(
         data_state: GatewayDataState,
@@ -507,9 +506,9 @@ mod gemini_files {
     use serde_json::json;
     use std::sync::{Arc, Mutex};
 
-    use crate::control_misc_support::*;
     use aether_contracts::headers::TRACE_ID_HEADER;
     use aether_gateway_data::GatewayDataState;
+    use aether_integration_tests::support::control_misc_support::*;
     use aether_testkit::SpawnedServer;
 
     #[derive(Debug, Clone)]

@@ -2,11 +2,7 @@
 //! private `public_support::monitoring` module. The gateway answers these
 //! routes itself instead of proxying to the fallback upstream.
 
-#[path = "public_support_support/crud.rs"]
-mod crud_support;
-mod frontdoor_support;
-mod public_support_support;
-
+use aether_integration_tests::support::public_support_support::crud as crud_support;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -25,9 +21,9 @@ use axum::http::StatusCode;
 use chrono::Utc;
 use serde_json::json;
 
+use aether_integration_tests::support::frontdoor_support::*;
+use aether_integration_tests::support::public_support_support::*;
 use crud_support::*;
-use frontdoor_support::*;
-use public_support_support::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_public_health_api_formats_without_proxying_upstream() {

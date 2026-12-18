@@ -3,8 +3,6 @@ use super::{
     wait_until, AppState, Arc, Body, Bytes, HeaderValue, Mutex, Request, Response, Router,
     StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_STREAM, EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
-use crate::ai_execute_support::sample_auth_snapshot;
-use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key};
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
@@ -20,6 +18,8 @@ use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_integration_tests::support::ai_execute_support::sample_auth_snapshot;
+use aether_integration_tests::support::ai_execute_support::{hash_api_key, seal_catalog_api_key};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_executes_openai_chat_stream_via_local_decision_gate_without_execution_runtime_override(
@@ -34,8 +34,8 @@ async fn gateway_executes_openai_chat_stream_via_local_decision_gate_without_exe
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-local-stream-1",
                 provider_name: "openai",
                 provider_type: "custom",
@@ -150,23 +150,30 @@ async fn gateway_executes_openai_chat_stream_via_local_decision_gate_without_exe
                     serde_json::from_slice(&raw_body).expect("upstream payload should parse");
                 *seen_upstream_inner.lock().expect("mutex should lock") =
                     Some(SeenUpstreamStreamRequest {
-                        model: crate::ai_execute_support::payload_string(&payload, &["model"]),
+                        model:
+                            aether_integration_tests::support::ai_execute_support::payload_string(
+                                &payload,
+                                &["model"],
+                            ),
                         stream: payload
                             .get("stream")
                             .and_then(|value| value.as_bool())
                             .unwrap_or(false),
-                        accept: crate::ai_execute_support::header_string(
-                            &parts.headers,
-                            http::header::ACCEPT,
-                        ),
-                        authorization: crate::ai_execute_support::header_string(
-                            &parts.headers,
-                            http::header::AUTHORIZATION,
-                        ),
-                        content_type: crate::ai_execute_support::header_string(
-                            &parts.headers,
-                            http::header::CONTENT_TYPE,
-                        ),
+                        accept:
+                            aether_integration_tests::support::ai_execute_support::header_string(
+                                &parts.headers,
+                                http::header::ACCEPT,
+                            ),
+                        authorization:
+                            aether_integration_tests::support::ai_execute_support::header_string(
+                                &parts.headers,
+                                http::header::AUTHORIZATION,
+                            ),
+                        content_type:
+                            aether_integration_tests::support::ai_execute_support::header_string(
+                                &parts.headers,
+                                http::header::CONTENT_TYPE,
+                            ),
                     });
                 let response_body = Body::from_stream(async_stream::stream! {
                     yield Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(
@@ -265,7 +272,9 @@ async fn gateway_executes_openai_chat_stream_via_local_decision_gate_without_exe
     assert_eq!(
         tokio::time::timeout(
             std::time::Duration::from_millis(100),
-            crate::ai_execute_support::next_non_keepalive_chunk(&mut response),
+            aether_integration_tests::support::ai_execute_support::next_non_keepalive_chunk(
+                &mut response
+            ),
         )
         .await
         .expect("first upstream SSE event should reach the client before completion"),
@@ -289,12 +298,13 @@ async fn gateway_executes_openai_chat_stream_via_local_decision_gate_without_exe
         "Bearer sk-upstream-openai"
     );
     assert_eq!(seen_upstream_request.content_type, "application/json");
-    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
-        request_candidate_repository.as_ref(),
-        "trace-openai-chat-local-stream-123",
-        RequestCandidateStatus::Success,
-    )
-    .await;
+    let stored_candidates =
+        aether_integration_tests::support::ai_execute_support::wait_for_request_candidate_status(
+            request_candidate_repository.as_ref(),
+            "trace-openai-chat-local-stream-123",
+            RequestCandidateStatus::Success,
+        )
+        .await;
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(
         stored_candidates
@@ -339,7 +349,7 @@ async fn gateway_executes_openai_chat_stream_via_local_openai_responses_cross_fo
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -351,8 +361,8 @@ async fn gateway_executes_openai_chat_stream_via_local_openai_responses_cross_fo
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-chat-cli-local-1",
                 provider_name: "codex",
                 provider_type: "codex",
@@ -412,8 +422,8 @@ async fn gateway_executes_openai_chat_stream_via_local_openai_responses_cross_fo
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(
-            &crate::ai_execute_support::CatalogKeySpec {
+        aether_integration_tests::support::ai_execute_support::provider_catalog_key(
+            &aether_integration_tests::support::ai_execute_support::CatalogKeySpec {
                 id_suffix: "openai-chat-cli-local-1",
                 key_name: "prod",
                 auth_type: "oauth",
@@ -604,12 +614,13 @@ async fn gateway_executes_openai_chat_stream_via_local_openai_responses_cross_fo
     );
     assert_eq!(seen_execution_runtime_request.user_text, "Say hello");
 
-    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
-        request_candidate_repository.as_ref(),
-        "trace-openai-chat-cli-local-123",
-        RequestCandidateStatus::Success,
-    )
-    .await;
+    let stored_candidates =
+        aether_integration_tests::support::ai_execute_support::wait_for_request_candidate_status(
+            request_candidate_repository.as_ref(),
+            "trace-openai-chat-cli-local-123",
+            RequestCandidateStatus::Success,
+        )
+        .await;
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
     let extra_data = stored_candidates[0]
@@ -641,7 +652,7 @@ async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candi
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -653,8 +664,8 @@ async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candi
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-chat-gemini-stream-local-1",
                 provider_name: "gemini",
                 provider_type: "custom",
@@ -716,8 +727,8 @@ async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candi
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(
-            &crate::ai_execute_support::CatalogKeySpec {
+        aether_integration_tests::support::ai_execute_support::provider_catalog_key(
+            &aether_integration_tests::support::ai_execute_support::CatalogKeySpec {
                 id_suffix: "openai-chat-gemini-stream-local-1",
                 key_name: "prod",
                 auth_type: "api_key",
@@ -869,12 +880,13 @@ async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candi
         "openai-chat-gemini-cross-format-stream"
     );
 
-    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
-        request_candidate_repository.as_ref(),
-        "trace-openai-chat-gemini-stream-123",
-        RequestCandidateStatus::Success,
-    )
-    .await;
+    let stored_candidates =
+        aether_integration_tests::support::ai_execute_support::wait_for_request_candidate_status(
+            request_candidate_repository.as_ref(),
+            "trace-openai-chat-gemini-stream-123",
+            RequestCandidateStatus::Success,
+        )
+        .await;
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
     let extra_data = stored_candidates[0]
@@ -914,8 +926,8 @@ async fn gateway_executes_openai_chat_stream_with_custom_path_via_local_decision
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-custom-stream-1",
                 provider_name: "openai",
                 provider_type: "custom",
@@ -1117,7 +1129,7 @@ async fn gateway_executes_openai_chat_stream_with_custom_path_via_local_decision
             json!("global_key"),
         )])
         .attach_proxy_node_repository_for_tests(
-            crate::ai_execute_support::ai_execute_proxy_node_repository([
+            aether_integration_tests::support::ai_execute_support::ai_execute_proxy_node_repository([
                 "proxy-node-openai-custom-stream",
             ]),
         ),
@@ -1199,12 +1211,13 @@ async fn gateway_executes_openai_chat_stream_with_custom_path_via_local_decision
         "chrome_136"
     );
 
-    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
-        request_candidate_repository.as_ref(),
-        "trace-openai-chat-custom-stream-123",
-        RequestCandidateStatus::Success,
-    )
-    .await;
+    let stored_candidates =
+        aether_integration_tests::support::ai_execute_support::wait_for_request_candidate_status(
+            request_candidate_repository.as_ref(),
+            "trace-openai-chat-custom-stream-123",
+            RequestCandidateStatus::Success,
+        )
+        .await;
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
@@ -1595,12 +1608,13 @@ async fn gateway_retries_next_local_openai_chat_stream_candidate_after_retryable
         backup_request.authorization,
         "Bearer sk-upstream-openai-backup"
     );
-    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_success(
-        request_candidate_repository.as_ref(),
-        "trace-openai-chat-local-stream-failover-123",
-        3,
-    )
-    .await;
+    let stored_candidates =
+        aether_integration_tests::support::ai_execute_support::wait_for_request_candidate_success(
+            request_candidate_repository.as_ref(),
+            "trace-openai-chat-local-stream-failover-123",
+            3,
+        )
+        .await;
     assert_eq!(stored_candidates.len(), 3);
     assert_eq!(
         stored_candidates

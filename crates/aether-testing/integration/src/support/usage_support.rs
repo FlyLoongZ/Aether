@@ -10,6 +10,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+pub use super::support_common::{admin_access_token, ensure_test_jwt_secret, hash_api_key};
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
     StoredMinimalCandidateSelectionRow, StoredProviderModelMapping,
@@ -27,13 +28,6 @@ use aether_gateway_fixtures::{
 };
 use axum::http::StatusCode;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
-
-pub fn hash_api_key(value: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(value.as_bytes());
-    hex::encode(hasher.finalize())
-}
 
 const LOCAL_OPENAI_SPEC: LocalOpenAiSpec<'static> = LocalOpenAiSpec {
     id_suffix: "openai-usage-local-1",
@@ -273,26 +267,6 @@ pub fn admin_user_repository() -> Arc<InMemoryUserReadRepository> {
             )],
         ),
     )
-}
-
-/// The gateway binary reads the JWT secret from the environment and rejects the
-/// compiled-in test secret outside `cfg(test)`. Integration scenarios set a
-/// dedicated non-default secret once, before any fixture token is minted.
-fn ensure_test_jwt_secret() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        if std::env::var("JWT_SECRET_KEY").is_err() {
-            std::env::set_var(
-                "JWT_SECRET_KEY",
-                "aether-integration-usage-jwt-secret-32-bytes-min",
-            );
-        }
-    });
-}
-
-pub fn admin_access_token() -> &'static str {
-    ensure_test_jwt_secret();
-    aether_gateway_fixtures::test_admin_access_token()
 }
 
 /// Load the admin usage detail contract over HTTP, replacing the app-internal

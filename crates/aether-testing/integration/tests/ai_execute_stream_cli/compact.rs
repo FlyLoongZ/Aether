@@ -3,7 +3,6 @@ use super::{
     Mutex, Request, Response, Router, StatusCode, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
     EXECUTION_PATH_HEADER, TRACE_ID_HEADER,
 };
-use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
@@ -17,6 +16,9 @@ use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_integration_tests::support::ai_execute_support::{
+    hash_api_key, seal_catalog_api_key, seal_catalog_auth_config,
+};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_executes_openai_responses_compact_as_unary_request() {
@@ -48,7 +50,7 @@ async fn gateway_executes_openai_responses_compact_as_unary_request() {
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -60,8 +62,8 @@ async fn gateway_executes_openai_responses_compact_as_unary_request() {
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-compact-local-1",
                 provider_name: "openai",
                 provider_type: "codex",
@@ -292,7 +294,7 @@ async fn gateway_executes_openai_responses_compact_as_unary_request() {
             DEVELOPMENT_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
-            crate::ai_execute_support::ai_execute_proxy_node_repository([
+            aether_integration_tests::support::ai_execute_support::ai_execute_proxy_node_repository([
                 "proxy-node-openai-compact-local",
             ]),
         ),

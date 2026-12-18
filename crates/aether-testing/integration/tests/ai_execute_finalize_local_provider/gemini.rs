@@ -2,7 +2,6 @@ use super::{
     any, build_router_with_state, json, start_server, Arc, Body, Mutex, Request, Router,
     StatusCode, TRACE_ID_HEADER,
 };
-use crate::ai_execute_support::hash_api_key;
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
@@ -18,6 +17,7 @@ use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
 use aether_gateway_data::GatewayDataState;
+use aether_integration_tests::support::ai_execute_support::hash_api_key;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_executes_gemini_chat_sync_same_format_via_local_finalize_response() {
@@ -37,7 +37,7 @@ async fn gateway_executes_gemini_chat_sync_same_format_via_local_finalize_respon
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -49,8 +49,8 @@ async fn gateway_executes_gemini_chat_sync_same_format_via_local_finalize_respon
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "gemini-chat-finalize-local-1",
                 provider_name: "gemini",
                 provider_type: "custom",
@@ -116,8 +116,8 @@ async fn gateway_executes_gemini_chat_sync_same_format_via_local_finalize_respon
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(
-            &crate::ai_execute_support::CatalogKeySpec {
+        aether_integration_tests::support::ai_execute_support::provider_catalog_key(
+            &aether_integration_tests::support::ai_execute_support::CatalogKeySpec {
                 id_suffix: "gemini-chat-finalize-local-1",
                 key_name: "prod",
                 auth_type: "api_key",

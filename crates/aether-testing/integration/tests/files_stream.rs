@@ -27,9 +27,7 @@ use axum::routing::any;
 use axum::Router;
 use serde_json::json;
 
-mod files_support;
-
-use files_support::{
+use aether_integration_tests::support::files_support::{
     hash_api_key, sample_files_auth_snapshot, sample_files_candidate_row,
     sample_files_provider_catalog_endpoint, sample_files_provider_catalog_key,
     sample_files_provider_catalog_provider, sample_files_proxy_node_repository,
@@ -228,12 +226,13 @@ async fn gateway_executes_gemini_files_download_via_local_decision_gate_with_loc
         "chrome_136"
     );
 
-    let stored_candidates = files_support::wait_for_request_candidate_status(
-        request_candidate_repository.as_ref(),
-        "trace-gemini-files-download-local-123",
-        RequestCandidateStatus::Success,
-    )
-    .await;
+    let stored_candidates =
+        aether_integration_tests::support::files_support::wait_for_request_candidate_status(
+            request_candidate_repository.as_ref(),
+            "trace-gemini-files-download-local-123",
+            RequestCandidateStatus::Success,
+        )
+        .await;
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 

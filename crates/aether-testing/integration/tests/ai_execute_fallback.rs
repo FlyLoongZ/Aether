@@ -11,9 +11,7 @@ use http::header::HeaderValue;
 use http::StatusCode;
 use serde_json::json;
 
-mod ai_execute_support;
-
-use ai_execute_support::start_server;
+use aether_integration_tests::support::ai_execute_support::start_server;
 
 /// Replacement for the gateway suite's `/v1/execute` HTTP mock: the testkit
 /// closure reports a transport failure, which the local routes classify as an

@@ -18,9 +18,7 @@
 #![allow(dead_code)] // every integration target links only part of this module
 #![allow(unused_imports)] // each target links only the fixtures it needs
 
-#[path = "../control_support/mod.rs"]
-mod control_support;
-pub use control_support::*;
+pub use super::control_support::*;
 
 use std::sync::{Arc, Mutex};
 

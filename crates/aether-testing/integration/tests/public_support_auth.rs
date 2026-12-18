@@ -30,13 +30,10 @@ use axum::Router;
 use chrono::Utc;
 use serde_json::json;
 
-mod frontdoor_support;
-mod public_support_support;
-
-use frontdoor_support::{
+use aether_integration_tests::support::frontdoor_support::{
     ensure_test_jwt_secret, sample_auth_session, sample_auth_user, sample_auth_wallet,
 };
-use public_support_support::{
+use aether_integration_tests::support::public_support_support::{
     assert_local_route_not_found_response, sample_user_usage_audit, seed_pending_email_code,
     seed_verified_email, start_auth_gateway_with_builder,
     start_auth_gateway_with_builder_and_state, start_auth_gateway_with_state, start_server,

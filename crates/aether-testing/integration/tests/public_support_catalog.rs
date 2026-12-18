@@ -1,11 +1,7 @@
 //! Public catalog / users-me scenarios migrated out of the gateway crate's
 //! private `public_support::catalog` module.
 
-#[path = "public_support_support/crud.rs"]
-mod crud_support;
-mod frontdoor_support;
-mod public_support_support;
-
+use aether_integration_tests::support::public_support_support::crud as crud_support;
 use std::sync::Arc;
 
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY as DEV_ENCRYPTION_KEY;
@@ -28,9 +24,9 @@ use axum::http::StatusCode;
 use chrono::Utc;
 use serde_json::json;
 
+use aether_integration_tests::support::frontdoor_support::*;
+use aether_integration_tests::support::public_support_support::*;
 use crud_support::*;
-use frontdoor_support::*;
-use public_support_support::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_handles_public_catalog_site_info_without_proxying_upstream() {

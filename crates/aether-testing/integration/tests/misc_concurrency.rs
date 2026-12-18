@@ -23,9 +23,7 @@ use axum::body::{Body, Bytes};
 use axum::response::Response;
 use http::header::HeaderValue;
 
-mod misc_support;
-
-use misc_support::{
+use aether_integration_tests::support::misc_support::{
     authenticated_operational_client, hash_api_key, local_openai_auth_snapshot,
     local_openai_candidate_row, local_openai_endpoint, local_openai_key, local_openai_provider,
     start_authenticated_operational_server, wait_until, LocalOpenAiSpec, DEV_ENCRYPTION_KEY,

@@ -4,9 +4,7 @@
 //! replacing the app's `cfg(test)` identity fallbacks with the fixed
 //! administrator user/session seeded through the data layer.
 
-mod control_provider_query_support;
-
-use control_provider_query_support::*;
+use aether_integration_tests::support::control_provider_query_support::*;
 
 use aether_contracts::ExecutionPlan;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;

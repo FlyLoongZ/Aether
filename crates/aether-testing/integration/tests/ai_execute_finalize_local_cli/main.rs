@@ -17,13 +17,8 @@ use axum::{Json, Router};
 use http::StatusCode;
 use serde_json::json;
 
-mod ai_execute_support;
+use aether_integration_tests::support::ai_execute_support::start_server;
 
-use ai_execute_support::start_server;
-
-#[path = "ai_execute_finalize_local_cli/compact.rs"]
 mod compact;
-#[path = "ai_execute_finalize_local_cli/cross_format.rs"]
 mod cross_format;
-#[path = "ai_execute_finalize_local_cli/direct.rs"]
 mod direct;

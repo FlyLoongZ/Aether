@@ -28,6 +28,8 @@ use aether_gateway::{build_router_with_state, AppState, UsageRuntimeConfig};
 use aether_gateway_data::GatewayDataState;
 use aether_testkit::SpawnedServer;
 use chrono::{DateTime, Utc};
+
+pub use super::support_common::{ensure_test_jwt_secret, hash_api_key, wait_until};
 use serde_json::json;
 
 pub use aether_gateway_fixtures::{
@@ -39,28 +41,6 @@ pub use aether_gateway_fixtures::{
 
 /// Device id the operational-admin session scenarios authenticate with.
 pub const OPERATIONAL_ADMIN_DEVICE_ID: &str = "device-operational-admin";
-
-/// Install a JWT secret the gateway's production resolver accepts.
-///
-/// An integration build is not `cfg(test)`, so the gateway has no built-in
-/// test secret fallback; the same stable value the other migrated suites use
-/// keeps token minting and decoding in agreement.
-pub fn ensure_test_jwt_secret() {
-    static INIT: std::sync::Once = std::sync::Once::new();
-    INIT.call_once(|| {
-        if std::env::var("JWT_SECRET_KEY").is_err() {
-            std::env::set_var(
-                "JWT_SECRET_KEY",
-                "aether-integration-misc-jwt-secret-0123456789abcdef",
-            );
-        }
-    });
-}
-
-/// Hex SHA-256 of a plaintext API key, as the API-key record stores it.
-pub fn hash_api_key(value: &str) -> String {
-    sha256_hex(value)
-}
 
 /// Hex SHA-256 of a plaintext management token, as the token row stores it.
 pub fn hash_token(value: &str) -> String {
@@ -405,19 +385,4 @@ pub async fn state_with_management_tokens_for_role(
     AppState::new()
         .expect("gateway state should build")
         .with_data_state_for_testkit(data)
-}
-
-/// Wait up to `timeout_ms` for a synchronous predicate.
-pub async fn wait_until(timeout_ms: u64, mut predicate: impl FnMut() -> bool) {
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
-    loop {
-        if predicate() {
-            return;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "condition not met within {timeout_ms}ms"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
 }

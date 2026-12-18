@@ -21,15 +21,10 @@ use http::header::HeaderValue;
 use http::StatusCode;
 use serde_json::json;
 
-mod ai_execute_support;
-
-use ai_execute_support::{
+use aether_integration_tests::support::ai_execute_support::{
     start_server, strip_sse_keepalive_comments, wait_until, EXECUTION_PATH_EXECUTION_RUNTIME_STREAM,
 };
 
-#[path = "ai_execute_stream/decision.rs"]
 mod decision;
-#[path = "ai_execute_stream/image.rs"]
 mod image;
-#[path = "ai_execute_stream/pii_redaction.rs"]
 mod pii_redaction;

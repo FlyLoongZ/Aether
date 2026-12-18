@@ -15,10 +15,9 @@
 #![allow(dead_code)] // every integration target links only part of this module
 #![allow(unused_imports)]
 
-#[path = "../control_support/mod.rs"]
-mod control_support;
+pub use super::support_common::{admin_request, hash_management_token};
 
-pub use control_support::*;
+pub use super::control_support::*;
 
 use std::sync::{Arc, Mutex};
 
@@ -74,19 +73,6 @@ where
 pub fn ts_ms(ms: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms)
         .expect("test timestamp should be in range")
-}
-
-/// The API-key and management-token records store a hex SHA-256.
-pub fn hash_management_token(value: &str) -> String {
-    sha256_hex(value)
-}
-
-/// Attach the fixture administrator's bearer token and client device id to an
-/// outgoing request.
-pub fn admin_request(builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-    builder
-        .bearer_auth(admin_access_token())
-        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
 }
 
 /// Real admin auth headers shared by every local admin-route test.

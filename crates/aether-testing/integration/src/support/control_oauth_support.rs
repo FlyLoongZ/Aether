@@ -49,21 +49,9 @@ pub use aether_gateway_fixtures::{
     TEST_ADMIN_SESSION_ID, TEST_ADMIN_USER_ID,
 };
 
-/// Deterministic JWT secret for the migrated scenarios.
-///
-/// The gateway only falls back to its built-in test secret in its own
-/// `cfg(test)` build; an integration target must provide one.
-pub fn ensure_test_jwt_secret() {
-    static INIT: std::sync::Once = std::sync::Once::new();
-    INIT.call_once(|| {
-        if std::env::var("JWT_SECRET_KEY").is_err() {
-            std::env::set_var(
-                "JWT_SECRET_KEY",
-                "aether-integration-control-oauth-jwt-secret-0123456789abcdef",
-            );
-        }
-    });
-}
+pub use super::support_common::{
+    admin_request, ensure_test_jwt_secret, hash_management_token, start_server,
+};
 
 /// Stable access token for the fixed test administrator.
 pub fn test_admin_access_token() -> &'static str {
@@ -90,21 +78,6 @@ pub fn trusted_admin_headers() -> http::HeaderMap {
         http::HeaderValue::from_static(TEST_ADMIN_DEVICE_ID),
     );
     headers
-}
-
-/// Attach the same real admin auth to an outgoing request.
-pub fn admin_request(builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-    builder
-        .bearer_auth(test_admin_access_token())
-        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-}
-
-/// Spawn an arbitrary router (upstream stub, gateway, ...) on a loopback port.
-pub async fn start_server(router: Router) -> (String, aether_testkit::SpawnedServer) {
-    let server = aether_testkit::SpawnedServer::start(router)
-        .await
-        .expect("test server should start");
-    (server.base_url().to_string(), server)
 }
 
 /// Spawn the real gateway router on a loopback port.
@@ -255,10 +228,6 @@ pub fn sample_bound_key(
 }
 
 /// Hex SHA-256 of a management token, as the admin save path stores it.
-pub fn hash_management_token(value: &str) -> String {
-    sha256_hex(value)
-}
-
 /// Management-token fixture shaped like the admin list rows.
 pub fn sample_management_token(
     token_id: &str,

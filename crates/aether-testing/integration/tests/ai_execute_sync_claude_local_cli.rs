@@ -1,9 +1,7 @@
 //! Claude CLI sync execution scenarios migrated out of the gateway crate's
 //! `tests/ai_execute/sync/claude`.
 
-mod ai_execute_sync_support;
-
-use ai_execute_sync_support::*;
+use aether_integration_tests::support::ai_execute_sync_support::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_executes_claude_cli_sync_via_local_decision_gate_with_local_sync_decision() {

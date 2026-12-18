@@ -4,9 +4,7 @@
 //! Kiro speaks the AWS EventStream wire protocol; the framing fixtures come
 //! from `aether_gateway_fixtures` through the support prelude.
 
-mod ai_execute_sync_support;
-
-use ai_execute_sync_support::*;
+use aether_integration_tests::support::ai_execute_sync_support::*;
 
 use sample_auth_snapshot_kiro as sample_auth_snapshot;
 

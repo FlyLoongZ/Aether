@@ -20,9 +20,6 @@ hex.workspace = true
 sha2.workspace = true
 tokio.workspace = true
 uuid.workspace = true
-
-[dev-dependencies]
-aether-crypto.workspace = true
 aether-gateway = { workspace = true, features = ["testkit"] }
 aether-gateway-data = { workspace = true, features = ["testkit"] }
 aether-gateway-fixtures.workspace = true
@@ -38,7 +35,6 @@ aether-data-memory.workspace = true
 async-trait.workspace = true
 base64.workspace = true
 bcrypt.workspace = true
-# 契约里的 `updated_at` 已是 `DateTime<Utc>`；夹具要构造「晚一秒」需要直接用它。
 chrono.workspace = true
 aether-testkit = { workspace = true, features = ["gateway", "postgres"] }
 futures-util.workspace = true
@@ -50,3 +46,27 @@ sqlx = { workspace = true, features = ["postgres"] }
 tokio-tungstenite.workspace = true
 tower-http.workspace = true
 zstd.workspace = true
+
+[[test]]
+name = "ai_execute_finalize_local_cli"
+path = "tests/ai_execute_finalize_local_cli/main.rs"
+
+[[test]]
+name = "ai_execute_finalize_local_provider"
+path = "tests/ai_execute_finalize_local_provider/main.rs"
+
+[[test]]
+name = "ai_execute_stream"
+path = "tests/ai_execute_stream/main.rs"
+
+[[test]]
+name = "ai_execute_stream_cli"
+path = "tests/ai_execute_stream_cli/main.rs"
+
+[[test]]
+name = "ai_execute_stream_provider_gemini"
+path = "tests/ai_execute_stream_provider_gemini/main.rs"
+
+[[test]]
+name = "control_admin_ops_stats"
+path = "tests/control_admin_ops_stats/main.rs"

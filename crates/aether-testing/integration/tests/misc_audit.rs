@@ -28,9 +28,7 @@ use axum::routing::any;
 use axum::{Json, Router};
 use serde_json::{json, Value};
 
-mod misc_support;
-
-use misc_support::{
+use aether_integration_tests::support::misc_support::{
     app_state_with_data_state, authenticated_operational_client, hash_api_key,
     local_openai_auth_snapshot, local_openai_candidate_row, local_openai_endpoint,
     local_openai_key, local_openai_provider, sample_auth_snapshot,

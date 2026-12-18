@@ -39,37 +39,10 @@ pub use aether_gateway_fixtures::{
     TEST_ADMIN_DEVICE_ID, TEST_ADMIN_SESSION_ID,
 };
 
-/// Install a deterministic JWT secret for scenarios that authenticate through
-/// the local admin access-token path.
-///
-/// The gateway only falls back to its built-in test secret in its own
-/// `cfg(test)` build; an integration target must provide one. The literal is
-/// neither the built-in test secret nor a known insecure default, because the
-/// production validator rejects both.
-pub fn ensure_test_jwt_secret() {
-    static INIT: std::sync::Once = std::sync::Once::new();
-    INIT.call_once(|| {
-        if std::env::var("JWT_SECRET_KEY").is_err() {
-            std::env::set_var(
-                "JWT_SECRET_KEY",
-                "aether-integration-control-usage-jwt-secret-0123456789abcdef",
-            );
-        }
-    });
-}
-
-/// Stable access token for the seeded test administrator.
-pub fn admin_access_token() -> &'static str {
-    ensure_test_jwt_secret();
-    aether_gateway_fixtures::test_admin_access_token()
-}
-
-/// Attach the admin bearer token and client device id to a request.
-pub fn admin_request(builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-    builder
-        .bearer_auth(admin_access_token())
-        .header("x-client-device-id", TEST_ADMIN_DEVICE_ID)
-}
+pub use super::support_common::{
+    admin_access_token, admin_request, ensure_test_jwt_secret, sample_bound_auth_config,
+    start_server,
+};
 
 /// The fixed administrator identity plus any scenario users, with the admin
 /// session the access token names.
@@ -123,14 +96,6 @@ impl AppStateTestkitFixtureExt for AppState {
             with_admin_auth(data_state).with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
     }
-}
-
-/// Spawn the real gateway router on a loopback port.
-pub async fn start_server(router: Router) -> (String, SpawnedServer) {
-    let server = SpawnedServer::start(router)
-        .await
-        .expect("test server should start");
-    (server.base_url().to_string(), server)
 }
 
 /// Upstream that must never be reached; the returned counter proves it.
@@ -228,10 +193,6 @@ pub fn sample_endpoint(
 }
 
 /// Seal an OAuth/auth-config fixture with the provider/key-bound v2 envelope.
-pub fn sample_bound_auth_config(provider_id: &str, key_id: &str, plaintext: &str) -> String {
-    seal_catalog_auth_config(provider_id, key_id, plaintext)
-}
-
 /// Drain a buffered response body into JSON.
 pub async fn response_json(response: axum::response::Response<Body>) -> Value {
     let bytes = to_bytes(response.into_body(), usize::MAX)

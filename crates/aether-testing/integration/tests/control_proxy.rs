@@ -5,11 +5,10 @@
 //! through a spawned gateway and seed the fixture administrator into the data
 //! layer the production admin gate reads.
 
-mod control_misc_support;
 mod admin_path_encoding {
     use std::sync::{Arc, Mutex};
 
-    use crate::control_misc_support::*;
+    use aether_integration_tests::support::control_misc_support::*;
     use axum::body::Body;
     use axum::routing::any;
     use axum::{extract::Request, Router};
@@ -219,10 +218,10 @@ mod embeddings {
     use http::StatusCode;
     use serde_json::json;
 
-    use crate::control_misc_support::*;
     use aether_contracts::headers::CONTROL_ENDPOINT_SIGNATURE_HEADER;
     use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
     use aether_gateway_data::GatewayDataState;
+    use aether_integration_tests::support::control_misc_support::*;
 
     fn embedding_success_state() -> AppState {
         let mut snapshot = sample_currently_usable_auth_snapshot(
@@ -1600,9 +1599,9 @@ mod rerank {
     use http::StatusCode;
     use serde_json::json;
 
-    use crate::control_misc_support::*;
     use aether_contracts::headers::CONTROL_ENDPOINT_SIGNATURE_HEADER;
     use aether_gateway_data::GatewayDataState;
+    use aether_integration_tests::support::control_misc_support::*;
 
     fn rerank_success_state() -> AppState {
         let mut snapshot =
@@ -1889,11 +1888,11 @@ mod routing {
     use axum::{extract::Request, Router};
     use http::StatusCode;
 
-    use crate::control_misc_support::*;
     use aether_contracts::headers::{
         CONTROL_ENDPOINT_SIGNATURE_HEADER, CONTROL_ROUTE_CLASS_HEADER, TRACE_ID_HEADER,
     };
     use aether_gateway_data::GatewayDataState;
+    use aether_integration_tests::support::control_misc_support::*;
 
     #[tokio::test]
     async fn gateway_handles_models_support_routes_locally_with_public_support_control_headers() {

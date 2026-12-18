@@ -2,11 +2,7 @@
 //! `public_support::wallet` module: redeem codes, balance, today cost and
 //! wallet read routes.
 
-#[path = "public_support_support/crud.rs"]
-mod crud_support;
-mod frontdoor_support;
-mod public_support_support;
-
+use aether_integration_tests::support::public_support_support::crud as crud_support;
 use std::sync::Arc;
 
 use aether_data_contracts::repository::wallet::WalletWriteRepository;
@@ -18,9 +14,9 @@ use axum::http::StatusCode;
 use chrono::Utc;
 use serde_json::json;
 
+use aether_integration_tests::support::frontdoor_support::*;
+use aether_integration_tests::support::public_support_support::*;
 use crud_support::*;
-use frontdoor_support::*;
-use public_support_support::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_redeems_wallet_code_locally() {

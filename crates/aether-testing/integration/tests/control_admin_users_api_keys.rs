@@ -19,9 +19,7 @@ use aether_data_memory::wallet::InMemoryWalletRepository;
 use http::StatusCode;
 use serde_json::json;
 
-mod control_admin_users_support;
-
-use control_admin_users_support::*;
+use aether_integration_tests::support::control_admin_users_support::*;
 
 use aether_gateway::{build_router_with_state, AppState};
 use aether_gateway_data::state::testing::GatewayDataStateFixture;

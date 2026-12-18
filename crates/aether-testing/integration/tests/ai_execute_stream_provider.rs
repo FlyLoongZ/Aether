@@ -11,12 +11,10 @@ use http::header::HeaderValue;
 use http::StatusCode;
 use serde_json::json;
 
-mod ai_execute_support;
+use aether_integration_tests::support::ai_execute_support::{
+    next_non_keepalive_chunk, start_server, strip_sse_keepalive_comments,
+};
 
-use ai_execute_support::{next_non_keepalive_chunk, start_server, strip_sse_keepalive_comments};
-
-use crate::ai_execute_support::encode_event_frame;
-use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
@@ -28,6 +26,10 @@ use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionReadRepository;
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
+use aether_integration_tests::support::ai_execute_support::encode_event_frame;
+use aether_integration_tests::support::ai_execute_support::{
+    hash_api_key, seal_catalog_api_key, seal_catalog_auth_config,
+};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_candidate() {
@@ -49,7 +51,7 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -61,8 +63,8 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "kiro-cli-local-stream-1",
                 provider_name: "kiro",
                 provider_type: "kiro",
@@ -287,7 +289,7 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
             DEVELOPMENT_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
-            crate::ai_execute_support::ai_execute_proxy_node_repository([
+            aether_integration_tests::support::ai_execute_support::ai_execute_proxy_node_repository([
                 "proxy-node-kiro-cli-local-stream",
             ]),
         ),
@@ -371,12 +373,13 @@ async fn gateway_executes_kiro_claude_cli_stream_via_local_provider_catalog_cand
         "chrome_136"
     );
 
-    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
-        request_candidate_repository.as_ref(),
-        "trace-kiro-cli-local-stream-123",
-        RequestCandidateStatus::Success,
-    )
-    .await;
+    let stored_candidates =
+        aether_integration_tests::support::ai_execute_support::wait_for_request_candidate_status(
+            request_candidate_repository.as_ref(),
+            "trace-kiro-cli-local-stream-123",
+            RequestCandidateStatus::Success,
+        )
+        .await;
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
@@ -407,7 +410,7 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -419,8 +422,8 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "claude-cli-local-1",
                 provider_name: "claude",
                 provider_type: "custom",
@@ -618,7 +621,7 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
             DEVELOPMENT_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
-            crate::ai_execute_support::ai_execute_proxy_node_repository([
+            aether_integration_tests::support::ai_execute_support::ai_execute_proxy_node_repository([
                 "proxy-node-claude-cli-local",
             ]),
         ),
@@ -698,12 +701,13 @@ async fn gateway_executes_claude_cli_stream_via_local_decision_gate_without_wait
         "chrome_136"
     );
 
-    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
-        request_candidate_repository.as_ref(),
-        "trace-claude-cli-local-stream-123",
-        RequestCandidateStatus::Success,
-    )
-    .await;
+    let stored_candidates =
+        aether_integration_tests::support::ai_execute_support::wait_for_request_candidate_status(
+            request_candidate_repository.as_ref(),
+            "trace-claude-cli-local-stream-123",
+            RequestCandidateStatus::Success,
+        )
+        .await;
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
@@ -733,7 +737,7 @@ async fn gateway_executes_claude_chat_stream_via_local_decision_gate_with_local_
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -745,8 +749,8 @@ async fn gateway_executes_claude_chat_stream_via_local_decision_gate_with_local_
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "claude-chat-local-stream-1",
                 provider_name: "claude",
                 provider_type: "custom",
@@ -936,7 +940,7 @@ async fn gateway_executes_claude_chat_stream_via_local_decision_gate_with_local_
             DEVELOPMENT_ENCRYPTION_KEY,
         )
         .attach_proxy_node_repository_for_tests(
-            crate::ai_execute_support::ai_execute_proxy_node_repository([
+            aether_integration_tests::support::ai_execute_support::ai_execute_proxy_node_repository([
                 "proxy-node-claude-chat-stream",
             ]),
         ),
@@ -1006,12 +1010,13 @@ async fn gateway_executes_claude_chat_stream_via_local_decision_gate_with_local_
         "chrome_136"
     );
 
-    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
-        request_candidate_repository.as_ref(),
-        "trace-claude-chat-local-stream-123",
-        RequestCandidateStatus::Success,
-    )
-    .await;
+    let stored_candidates =
+        aether_integration_tests::support::ai_execute_support::wait_for_request_candidate_status(
+            request_candidate_repository.as_ref(),
+            "trace-claude-chat-local-stream-123",
+            RequestCandidateStatus::Success,
+        )
+        .await;
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 

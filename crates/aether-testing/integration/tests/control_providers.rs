@@ -4,9 +4,7 @@
 //! replacing the app's `cfg(test)` identity fallbacks with the fixed
 //! administrator user/session seeded through the data layer.
 
-mod control_providers_support;
-
-use control_providers_support::*;
+use aether_integration_tests::support::control_providers_support::*;
 
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};

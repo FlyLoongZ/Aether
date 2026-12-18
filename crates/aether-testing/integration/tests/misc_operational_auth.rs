@@ -12,9 +12,7 @@ use aether_gateway_data::GatewayDataState;
 use aether_testkit::SpawnedServer;
 use http::header::{AUTHORIZATION, CACHE_CONTROL};
 
-mod misc_support;
-
-use misc_support::{
+use aether_integration_tests::support::misc_support::{
     issue_operational_session, management_token, state_with_management_tokens,
     state_with_management_tokens_for_role, state_with_operational_session,
     state_with_operational_session_user, OPERATIONAL_ADMIN_DEVICE_ID,

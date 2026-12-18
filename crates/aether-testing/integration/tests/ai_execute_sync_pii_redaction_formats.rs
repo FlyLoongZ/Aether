@@ -1,9 +1,7 @@
 //! Cross-format PII redaction sync scenarios migrated out of the gateway
 //! crate's `tests/ai_execute/sync/pii_redaction_formats.rs`.
 
-mod ai_execute_sync_support;
-
-use ai_execute_sync_support::*;
+use aether_integration_tests::support::ai_execute_sync_support::*;
 
 const ORIGINAL_EMAIL: &str = "alice@example.com";
 

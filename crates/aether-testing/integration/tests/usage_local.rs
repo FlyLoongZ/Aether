@@ -31,9 +31,7 @@ use axum::Router;
 use http::header::HeaderValue;
 use serde_json::json;
 
-mod usage_support;
-
-use usage_support::{
+use aether_integration_tests::support::usage_support::{
     claude_cli_auth_snapshot, claude_cli_candidate_row, claude_cli_endpoint, claude_cli_key,
     claude_cli_provider, deep_nested_metadata, hash_api_key, sample_local_openai_auth_snapshot,
     sample_local_openai_candidate_row, sample_local_openai_endpoint, sample_local_openai_key,

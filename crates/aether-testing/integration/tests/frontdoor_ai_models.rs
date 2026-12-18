@@ -38,9 +38,7 @@ use axum::routing::any;
 use axum::{Json, Router};
 use serde_json::json;
 
-mod frontdoor_ai_support;
-
-use frontdoor_ai_support::{
+use aether_integration_tests::support::frontdoor_ai_support::{
     codex_catalog_endpoint, codex_catalog_execution_result, codex_catalog_key,
     codex_catalog_provider, codex_models_snapshot, complete_codex_model_card, hash_api_key,
     sample_codex_models_candidate_row, sample_models_candidate_row, unrestricted_models_snapshot,

@@ -1,9 +1,7 @@
 //! Image generation sync execution scenarios migrated out of the gateway
 //! crate's `tests/ai_execute/sync/image.rs`.
 
-mod ai_execute_sync_support;
-
-use ai_execute_sync_support::*;
+use aether_integration_tests::support::ai_execute_sync_support::*;
 
 use base64::Engine as _;
 

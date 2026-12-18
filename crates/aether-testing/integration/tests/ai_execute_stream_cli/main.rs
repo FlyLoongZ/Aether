@@ -19,13 +19,9 @@ use http::header::HeaderValue;
 use http::StatusCode;
 use serde_json::json;
 
-mod ai_execute_support;
-
-use ai_execute_support::{
+use aether_integration_tests::support::ai_execute_support::{
     start_server, strip_sse_keepalive_comments, EXECUTION_PATH_EXECUTION_RUNTIME_SYNC,
 };
 
-#[path = "ai_execute_stream_cli/compact.rs"]
 mod compact;
-#[path = "ai_execute_stream_cli/direct.rs"]
 mod direct;

@@ -25,13 +25,8 @@ use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::proxy_nodes::InMemoryProxyNodeRepository;
 use aether_gateway_fixtures::{sample_auth_snapshot_with, seal_catalog_api_key, ts};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 
-pub fn hash_api_key(value: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(value.as_bytes());
-    hex::encode(hasher.finalize())
-}
+pub use super::support_common::hash_api_key;
 
 pub fn sample_files_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
     sample_auth_snapshot_with(

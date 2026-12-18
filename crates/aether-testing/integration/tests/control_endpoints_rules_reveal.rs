@@ -10,8 +10,6 @@
 //! persists it through the process-global audit writer, which the testkit
 //! surface cannot install); that is recorded as a testkit gap.
 
-mod control_endpoints_support;
-
 use std::sync::Arc;
 
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
@@ -20,7 +18,7 @@ use aether_gateway_data::GatewayDataState;
 use http::StatusCode;
 use serde_json::json;
 
-use control_endpoints_support::*;
+use aether_integration_tests::support::control_endpoints_support::*;
 
 fn seeded_data() -> GatewayDataState {
     let mut endpoint = sample_endpoint(

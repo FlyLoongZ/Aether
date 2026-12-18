@@ -3,9 +3,7 @@
 //! The gateway's own suite called the local provider-OAuth dispatch directly;
 //! these drive the real admin routes over HTTP through a spawned gateway.
 
-mod control_oauth_support;
-
-use crate::control_oauth_support::*;
+use aether_integration_tests::support::control_oauth_support::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_rejects_generic_oauth_start_for_xai_provider() {

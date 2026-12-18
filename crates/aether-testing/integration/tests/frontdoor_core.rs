@@ -10,9 +10,9 @@ use aether_testkit::SpawnedServer;
 use axum::http::StatusCode;
 use serde_json::json;
 
-mod frontdoor_support;
-
-use frontdoor_support::{assert_no_upstream_hits, start_unproxied_upstream};
+use aether_integration_tests::support::frontdoor_support::{
+    assert_no_upstream_hits, start_unproxied_upstream,
+};
 
 /// Public readiness path served by the gateway itself.
 const READYZ_PATH: &str = "/readyz";

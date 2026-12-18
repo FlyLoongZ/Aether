@@ -29,9 +29,7 @@ use aether_gateway_data::candidate_selection::enumerate_minimal_candidate_select
 use aether_gateway_data::{GatewayDataConfig, GatewayDataState};
 use chrono::{DateTime, Utc};
 
-mod misc_support;
-
-use misc_support::{
+use aether_integration_tests::support::misc_support::{
     sample_auth_snapshot, sample_provider_catalog_endpoint, sample_provider_catalog_key,
     sample_provider_catalog_provider, sample_request_usage, seal_catalog_api_key,
     seal_catalog_auth_config, ts, FixtureKeyRing, DEV_ENCRYPTION_KEY,

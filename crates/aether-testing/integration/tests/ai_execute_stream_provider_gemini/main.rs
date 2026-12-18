@@ -31,9 +31,8 @@ use http::header::HeaderValue;
 use http::StatusCode;
 use serde_json::json;
 
-mod ai_execute_support;
+use aether_integration_tests::support::ai_execute_support::{
+    start_server, strip_sse_keepalive_comments,
+};
 
-use ai_execute_support::{start_server, strip_sse_keepalive_comments};
-
-#[path = "ai_execute_stream_provider_gemini/local_chat.rs"]
 mod local_chat;

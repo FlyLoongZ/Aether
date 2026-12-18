@@ -38,9 +38,9 @@ use http::header::HeaderValue;
 use http::StatusCode;
 use serde_json::{json, Value};
 
-mod usage_support;
-
-use usage_support::{hash_api_key, strip_sse_keepalive_comments};
+use aether_integration_tests::support::usage_support::{
+    hash_api_key, strip_sse_keepalive_comments,
+};
 
 const INPUT_PRICE_PER_1M: f64 = 3.0;
 const OUTPUT_PRICE_PER_1M: f64 = 15.0;

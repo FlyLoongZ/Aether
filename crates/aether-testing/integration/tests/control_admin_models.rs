@@ -5,7 +5,6 @@
 //! through a spawned gateway and seed the fixture administrator into the data
 //! layer the production admin gate reads.
 
-mod control_misc_support;
 mod global {
     use std::sync::{Arc, Mutex};
 
@@ -20,8 +19,8 @@ mod global {
     use http::StatusCode;
     use serde_json::json;
 
-    use crate::control_misc_support::*;
     use aether_gateway_data::GatewayDataState;
+    use aether_integration_tests::support::control_misc_support::*;
 
     const ADMIN_GLOBAL_MODELS_DATA_UNAVAILABLE_DETAIL: &str = "Admin global model data unavailable";
 
@@ -1296,8 +1295,8 @@ mod provider {
     use http::StatusCode;
     use serde_json::json;
 
-    use crate::control_misc_support::*;
     use aether_gateway_data::GatewayDataState;
+    use aether_integration_tests::support::control_misc_support::*;
 
     #[tokio::test]
     async fn gateway_handles_admin_provider_models_locally_with_trusted_admin_principal() {
@@ -1930,8 +1929,8 @@ mod external {
     use http::StatusCode;
     use serde_json::json;
 
-    use crate::control_misc_support::*;
     use aether_gateway_data::GatewayDataState;
+    use aether_integration_tests::support::control_misc_support::*;
 
     fn trusted_admin(request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         request

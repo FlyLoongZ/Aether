@@ -66,7 +66,7 @@ where
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_testkit(data);
-    crate::public_support_support::start_auth_gateway_with_builder(|| state).await
+    super::start_auth_gateway_with_builder(|| state).await
 }
 
 /// Authenticated local user with wallet, usage and provider-catalog data.
@@ -99,7 +99,7 @@ where
     let state = AppState::new()
         .expect("gateway should build")
         .with_data_state_for_testkit(data);
-    crate::public_support_support::start_auth_gateway_with_builder(|| state).await
+    super::start_auth_gateway_with_builder(|| state).await
 }
 
 /// User repository that also carries the fixed administrator user/session the

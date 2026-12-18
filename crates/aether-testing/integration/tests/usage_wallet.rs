@@ -27,9 +27,7 @@ use aether_testkit::SpawnedServer;
 use http::StatusCode;
 use serde_json::json;
 
-mod usage_support;
-
-use usage_support::{
+use aether_integration_tests::support::usage_support::{
     hash_api_key, sample_local_openai_auth_snapshot, sample_local_openai_candidate_row,
     sample_local_openai_endpoint, sample_local_openai_key, sample_local_openai_provider,
 };

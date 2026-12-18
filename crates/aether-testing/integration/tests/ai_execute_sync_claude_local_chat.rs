@@ -1,9 +1,7 @@
 //! Claude chat sync execution scenarios migrated out of the gateway crate's
 //! `tests/ai_execute/sync/claude`.
 
-mod ai_execute_sync_support;
-
-use ai_execute_sync_support::*;
+use aether_integration_tests::support::ai_execute_sync_support::*;
 
 use sample_auth_snapshot_claude as sample_auth_snapshot;
 

@@ -1,9 +1,7 @@
 //! Codex search/memories sync scenarios migrated out of the gateway crate's
 //! `tests/ai_execute/sync/search.rs`.
 
-mod ai_execute_sync_support;
-
-use ai_execute_sync_support::*;
+use aether_integration_tests::support::ai_execute_sync_support::*;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")

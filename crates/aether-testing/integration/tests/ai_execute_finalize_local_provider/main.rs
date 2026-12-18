@@ -17,11 +17,7 @@ use axum::Router;
 use http::StatusCode;
 use serde_json::json;
 
-mod ai_execute_support;
+use aether_integration_tests::support::ai_execute_support::start_server;
 
-use ai_execute_support::start_server;
-
-#[path = "ai_execute_finalize_local_provider/claude.rs"]
 mod claude;
-#[path = "ai_execute_finalize_local_provider/gemini.rs"]
 mod gemini;

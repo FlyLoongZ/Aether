@@ -11,12 +11,8 @@ use axum::Router;
 use http::StatusCode;
 use serde_json::json;
 
-mod ai_execute_support;
+use aether_integration_tests::support::ai_execute_support::start_server;
 
-use ai_execute_support::start_server;
-
-use crate::ai_execute_support::sample_auth_snapshot;
-use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
@@ -32,6 +28,10 @@ use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
 use aether_gateway_data::GatewayDataState;
+use aether_integration_tests::support::ai_execute_support::sample_auth_snapshot;
+use aether_integration_tests::support::ai_execute_support::{
+    hash_api_key, seal_catalog_api_key, seal_catalog_auth_config,
+};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_executes_openai_chat_sync_upstream_stream_via_local_finalize_response() {
@@ -47,8 +47,8 @@ async fn gateway_executes_openai_chat_sync_upstream_stream_via_local_finalize_re
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-finalize-local-1",
                 provider_name: "openai",
                 provider_type: "custom",
@@ -367,7 +367,7 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -379,8 +379,8 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-chat-gemini-finalize-local-1",
                 provider_name: "gemini",
                 provider_type: "custom",
@@ -442,8 +442,8 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(
-            &crate::ai_execute_support::CatalogKeySpec {
+        aether_integration_tests::support::ai_execute_support::provider_catalog_key(
+            &aether_integration_tests::support::ai_execute_support::CatalogKeySpec {
                 id_suffix: "openai-chat-gemini-finalize-local-1",
                 key_name: "prod",
                 auth_type: "api_key",
@@ -658,7 +658,7 @@ async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -670,8 +670,8 @@ async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-chat-claude-tool-finalize-local-1",
                 provider_name: "claude",
                 provider_type: "custom",
@@ -733,8 +733,8 @@ async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(
-            &crate::ai_execute_support::CatalogKeySpec {
+        aether_integration_tests::support::ai_execute_support::provider_catalog_key(
+            &aether_integration_tests::support::ai_execute_support::CatalogKeySpec {
                 id_suffix: "openai-chat-claude-tool-finalize-local-1",
                 key_name: "prod",
                 auth_type: "api_key",
@@ -982,7 +982,7 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -994,8 +994,8 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-chat-antigravity-finalize-local-1",
                 provider_name: "antigravity",
                 provider_type: "antigravity",
@@ -1329,7 +1329,7 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
 async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_local_finalize_response(
 ) {
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -1341,8 +1341,8 @@ async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_loca
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-chat-claude-direct-sync-1",
                 provider_name: "claude",
                 provider_type: "custom",
@@ -1402,8 +1402,8 @@ async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_loca
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(
-            &crate::ai_execute_support::CatalogKeySpec {
+        aether_integration_tests::support::ai_execute_support::provider_catalog_key(
+            &aether_integration_tests::support::ai_execute_support::CatalogKeySpec {
                 id_suffix: "openai-chat-claude-direct-sync-1",
                 key_name: "prod",
                 auth_type: "api_key",
@@ -1559,7 +1559,7 @@ async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_loca
 async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_local_finalize_response(
 ) {
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -1571,8 +1571,8 @@ async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_loca
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "openai-chat-gemini-direct-sync-1",
                 provider_name: "gemini",
                 provider_type: "custom",
@@ -1632,8 +1632,8 @@ async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_loca
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        crate::ai_execute_support::provider_catalog_key(
-            &crate::ai_execute_support::CatalogKeySpec {
+        aether_integration_tests::support::ai_execute_support::provider_catalog_key(
+            &aether_integration_tests::support::ai_execute_support::CatalogKeySpec {
                 id_suffix: "openai-chat-gemini-direct-sync-1",
                 key_name: "prod",
                 auth_type: "api_key",

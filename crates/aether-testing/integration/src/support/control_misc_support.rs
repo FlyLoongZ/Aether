@@ -28,10 +28,7 @@ use aether_gateway_data::GatewayDataState;
 use chrono::{DateTime, Utc};
 use serde_json::json;
 
-#[path = "../control_support/mod.rs"]
-pub mod control_support;
-
-pub use control_support::*;
+pub use super::control_support::*;
 
 pub use aether_gateway::{build_router_with_state, AppState};
 pub use aether_gateway_fixtures::{

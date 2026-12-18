@@ -6,7 +6,6 @@
 //! admin routes over HTTP through a spawned gateway and seed the fixture
 //! administrator into the data layer the production admin gate reads.
 
-mod control_misc_support;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -32,8 +31,8 @@ use http::StatusCode;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::control_misc_support::*;
 use aether_gateway_data::GatewayDataState;
+use aether_integration_tests::support::control_misc_support::*;
 
 static SYSTEM_UPDATE_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 

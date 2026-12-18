@@ -29,9 +29,7 @@ use chrono::{DateTime, Utc};
 use http::StatusCode;
 use serde_json::json;
 
-mod control_usage_support;
-
-use control_usage_support::{
+use aether_integration_tests::support::control_usage_support::{
     admin_request, admin_user_repository, admin_user_repository_with, local_admin_usage_response,
     sample_endpoint, sample_key, sample_provider, start_server, start_unreachable_upstream,
     AppStateTestkitFixtureExt, FailingUserListRepository,

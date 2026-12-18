@@ -1,8 +1,6 @@
 //! Migrated from the gateway crate's private `admin::stats` scenarios.
 
-mod control_admin_users_support;
-
-use control_admin_users_support::*;
+use aether_integration_tests::support::control_admin_users_support::*;
 
 use aether_gateway::build_router_with_state;
 
@@ -25,7 +23,6 @@ use serde_json::json;
 use aether_gateway::AppState;
 use aether_gateway_data::GatewayDataState;
 
-#[path = "control_admin_ops_stats/overview.rs"]
 mod overview;
 
 const DAY_1_UNIX_SECS: i64 = 1_711_000_000;

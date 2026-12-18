@@ -10,6 +10,8 @@
 #![allow(dead_code)] // every integration target links only part of this module
 #![allow(unused_imports)]
 
+pub use super::support_common::*;
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -42,38 +44,6 @@ pub use aether_gateway_fixtures::{
 pub const EXECUTION_PATH_EXECUTION_RUNTIME_SYNC: &str = "execution_runtime_sync";
 /// Execution-path marker the gateway writes for the scripted stream runtime.
 pub const EXECUTION_PATH_EXECUTION_RUNTIME_STREAM: &str = "execution_runtime_stream";
-
-/// Hex SHA-256 of an API key, as the API-key record stores it.
-pub fn hash_api_key(value: &str) -> String {
-    aether_gateway_fixtures::sha256_hex(value)
-}
-
-/// Spawn the real gateway router on a loopback port.
-///
-/// Keeps the migrated bodies' `(url, handle)` destructuring; the returned
-/// [`SpawnedServer`] stops the server on drop.
-pub async fn start_server(router: Router) -> (String, SpawnedServer) {
-    let server = SpawnedServer::start(router)
-        .await
-        .expect("test server should start");
-    (server.base_url().to_string(), server)
-}
-
-/// Wait for a condition that a background task satisfies.
-pub async fn wait_until(timeout_ms: u64, mut predicate: impl FnMut() -> bool) {
-    let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms);
-    loop {
-        if predicate() {
-            return;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "condition not met within {}ms",
-            timeout_ms
-        );
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-}
 
 /// Drop the SSE keepalive comments the stream layer inserts between frames.
 pub fn strip_sse_keepalive_comments(body: &str) -> String {

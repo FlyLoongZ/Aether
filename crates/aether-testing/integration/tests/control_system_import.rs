@@ -4,9 +4,7 @@
 //! These drive the real gateway router over HTTP against testkit data states and
 //! keep the backup-encryption round trips that the import endpoints accept.
 
-mod control_support;
-
-use control_support::*;
+use aether_integration_tests::support::control_support::*;
 
 use aether_contracts::ExecutionPlan;
 use aether_data_contracts::repository::auth::{
@@ -2775,7 +2773,7 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
     );
     let (gateway_url, gateway_handle) = start_server(gateway).await;
 
-    let mut import_payload =
+    let import_payload =
         sample_oauth_system_import_payload("oauth-access-token-new", "oauth-refresh-token-new");
     let response = reqwest::Client::new()
         .post(format!("{gateway_url}/api/admin/system/config/import"))

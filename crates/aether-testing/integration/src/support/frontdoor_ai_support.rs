@@ -9,6 +9,7 @@
 //! testkit closures (no `/v1/execute` HTTP mock).
 
 #![allow(dead_code)] // every integration target links only part of this module
+#![allow(unused_imports)]
 
 use std::collections::HashMap;
 use std::future::pending;
@@ -28,6 +29,8 @@ use aether_data_contracts::repository::provider_catalog::{
 use aether_gateway_fixtures::{seal_catalog_api_key, ts};
 use async_trait::async_trait;
 use axum::extract::ws::{Message as AxumWsMessage, WebSocket, WebSocketUpgrade};
+
+pub use super::support_common::{hash_api_key, wait_until};
 use axum::extract::State;
 use axum::http::{HeaderMap, Uri};
 use axum::response::IntoResponse;
@@ -107,27 +110,6 @@ pub async fn connect_gateway_websocket(
             socket: None,
         },
         Err(error) => panic!("gateway WebSocket handshake failed: {error}"),
-    }
-}
-
-/// Hex SHA-256 of an API key, as the API-key record stores it.
-pub fn hash_api_key(value: &str) -> String {
-    aether_gateway_fixtures::sha256_hex(value)
-}
-
-/// Wait for a condition that a background task satisfies.
-pub async fn wait_until(timeout_ms: u64, mut predicate: impl FnMut() -> bool) {
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
-    loop {
-        if predicate() {
-            return;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "condition not met within {}ms",
-            timeout_ms
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
 }
 

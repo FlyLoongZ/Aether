@@ -6,9 +6,7 @@
 //! admin routes and assert the HTTP contract; the response-extension audit
 //! assertions are noted where they cannot be observed through the router.
 
-mod control_admin_users_support;
-
-use control_admin_users_support::*;
+use aether_integration_tests::support::control_admin_users_support::*;
 
 use aether_gateway::build_router_with_state;
 

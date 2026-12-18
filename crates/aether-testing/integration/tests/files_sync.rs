@@ -24,9 +24,7 @@ use axum::routing::any;
 use axum::Router;
 use serde_json::json;
 
-mod files_support;
-
-use files_support::{
+use aether_integration_tests::support::files_support::{
     hash_api_key, sample_files_auth_snapshot, sample_files_candidate_row,
     sample_files_provider_catalog_endpoint, sample_files_provider_catalog_key,
     sample_files_provider_catalog_provider, sample_files_proxy_node_repository,

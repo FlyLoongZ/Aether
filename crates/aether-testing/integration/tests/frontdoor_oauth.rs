@@ -19,9 +19,7 @@ use axum::http::{header, StatusCode};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-mod frontdoor_support;
-
-use frontdoor_support::{
+use aether_integration_tests::support::frontdoor_support::{
     assert_no_upstream_hits, build_oauth_test_access_token, cookie_pair_from_set_cookie,
     ensure_test_jwt_secret, oauth_login_cookie_name, oauth_state_from_authorize_location,
     sample_identity_oauth_provider, start_unproxied_upstream,

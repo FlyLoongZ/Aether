@@ -12,8 +12,7 @@
 #![allow(dead_code)] // every integration target links only part of this module
 #![allow(unused_imports)]
 
-#[path = "../frontdoor_support/mod.rs"]
-mod frontdoor_support;
+pub use super::support_common::{admin_access_token, hash_api_key, wait_until};
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,43 +28,13 @@ use axum::Router;
 use chrono::{DateTime, Utc};
 use serde_json::json;
 
+pub use super::frontdoor_support::ensure_test_jwt_secret;
 pub use aether_gateway_fixtures::{
     build_test_auth_token, sample_endpoint_with_health_score, sample_key, sample_provider,
     seal_catalog_api_key, seal_catalog_auth_config, seal_provider_ops_config, sha256_hex,
     test_admin_session_record, test_admin_user_record, ts, FixtureKeyRing, DEV_ENCRYPTION_KEY,
     TEST_ADMIN_DEVICE_ID, TEST_ADMIN_SESSION_ID,
 };
-pub use frontdoor_support::ensure_test_jwt_secret;
-
-/// Wait up to `timeout_ms` for a synchronous predicate, panicking on timeout
-/// like the app's own test helper (the testkit variant returns `bool` and takes
-/// an async predicate).
-pub async fn wait_until(timeout_ms: u64, mut predicate: impl FnMut() -> bool) {
-    let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms);
-    loop {
-        if predicate() {
-            return;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "condition not met within {timeout_ms}ms"
-        );
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-}
-
-/// Hex SHA-256 of an API key, as the API-key record stores it.
-pub fn hash_api_key(value: &str) -> String {
-    sha256_hex(value)
-}
-
-/// The stable JWT secret is installed before the fixed administrator token is
-/// minted or verified. The gateway only falls back to its built-in test secret
-/// in its own `cfg(test)` build, so an integration target must provide one.
-pub fn admin_access_token() -> &'static str {
-    ensure_test_jwt_secret();
-    aether_gateway_fixtures::test_admin_access_token()
-}
 
 /// Spawn an arbitrary router (upstream stub, gateway, ...) on a loopback port.
 pub async fn start_server(router: Router) -> (String, SpawnedServer) {

@@ -3,9 +3,7 @@
 //! These scenarios drive the billing plan, provider expense and wallet routes
 //! through the real router.
 
-mod control_admin_users_support;
-
-use control_admin_users_support::*;
+use aether_integration_tests::support::control_admin_users_support::*;
 
 use aether_gateway::build_router_with_state;
 use aether_gateway_data::GatewayDataState;

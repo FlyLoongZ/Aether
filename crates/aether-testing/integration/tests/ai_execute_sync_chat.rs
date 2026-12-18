@@ -5,9 +5,7 @@
 //! scripted in-process sync execution runtime (no `/v1/execute` HTTP mock), and
 //! keep the upstream probes to assert a public-route hit count of zero.
 
-mod ai_execute_sync_support;
-
-use ai_execute_sync_support::*;
+use aether_integration_tests::support::ai_execute_sync_support::*;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 

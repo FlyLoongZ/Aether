@@ -3,7 +3,6 @@ use super::{
     Body, Bytes, HeaderValue, Infallible, Json, Mutex, Request, Response, Router, StatusCode,
     UsageRuntimeConfig, TRACE_ID_HEADER,
 };
-use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key, seal_catalog_auth_config};
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::StoredMinimalCandidateSelectionRow;
@@ -19,6 +18,9 @@ use aether_data_memory::candidate_selection::InMemoryMinimalCandidateSelectionRe
 use aether_data_memory::candidates::InMemoryRequestCandidateRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_data_memory::usage::InMemoryUsageReadRepository;
+use aether_integration_tests::support::ai_execute_support::{
+    hash_api_key, seal_catalog_api_key, seal_catalog_auth_config,
+};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_refresh() {
@@ -56,7 +58,7 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        crate::ai_execute_support::sample_auth_snapshot_with(
+        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
             api_key_id,
             user_id,
             "alice",
@@ -68,8 +70,8 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        crate::ai_execute_support::minimal_candidate_row(
-            &crate::ai_execute_support::CandidateRowSpec {
+        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
+            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
                 id_suffix: "codex-cli-stream-local-1",
                 provider_name: "codex",
                 provider_type: "codex",
@@ -200,10 +202,11 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
                 let (parts, body) = request.into_parts();
                 let raw_body = to_bytes(body, usize::MAX).await.expect("body should read");
                 *seen_refresh_inner.lock().expect("mutex should lock") = Some(SeenRefreshRequest {
-                    content_type: crate::ai_execute_support::header_string(
-                        &parts.headers,
-                        http::header::CONTENT_TYPE,
-                    ),
+                    content_type:
+                        aether_integration_tests::support::ai_execute_support::header_string(
+                            &parts.headers,
+                            http::header::CONTENT_TYPE,
+                        ),
                     body: String::from_utf8(raw_body.to_vec())
                         .expect("refresh body should be utf8"),
                 });
@@ -440,7 +443,9 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
     );
     let first_event = tokio::time::timeout(
         std::time::Duration::from_millis(100),
-        crate::ai_execute_support::next_non_keepalive_chunk(&mut response),
+        aether_integration_tests::support::ai_execute_support::next_non_keepalive_chunk(
+            &mut response,
+        ),
     )
     .await
     .expect("first upstream SSE event should reach the client before completion");
@@ -567,12 +572,13 @@ async fn gateway_executes_codex_cli_stream_via_local_decision_gate_after_oauth_r
     assert!(seen_execution_runtime_request.has_compaction_trigger);
     assert!(seen_execution_runtime_request.has_context_management);
 
-    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
-        request_candidate_repository.as_ref(),
-        "trace-codex-cli-stream-local-123",
-        RequestCandidateStatus::Success,
-    )
-    .await;
+    let stored_candidates =
+        aether_integration_tests::support::ai_execute_support::wait_for_request_candidate_status(
+            request_candidate_repository.as_ref(),
+            "trace-codex-cli-stream-local-123",
+            RequestCandidateStatus::Success,
+        )
+        .await;
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 

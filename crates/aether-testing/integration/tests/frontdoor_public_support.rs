@@ -20,9 +20,7 @@ use axum::http::{header, StatusCode};
 use chrono::Utc;
 use serde_json::json;
 
-mod frontdoor_support;
-
-use frontdoor_support::{
+use aether_integration_tests::support::frontdoor_support::{
     assert_no_upstream_hits, ensure_test_jwt_secret, sample_auth_session, sample_auth_user,
     sample_auth_wallet, start_unproxied_upstream, ts,
 };

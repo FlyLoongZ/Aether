@@ -22,8 +22,8 @@ struct SeenProviderStreamRequest {
     accept: String,
 }
 
-use crate::ai_execute_support::{hash_api_key, seal_catalog_api_key};
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
+use aether_integration_tests::support::ai_execute_support::{hash_api_key, seal_catalog_api_key};
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).expect("valid test instant")
@@ -247,9 +247,9 @@ async fn ai_execute_stream_pii_redaction_round_trip() {
                     .lock()
                     .expect("mutex should lock") = Some(SeenProviderStreamRequest {
                     body: payload,
-                    authorization: crate::ai_execute_support::header_string(&parts.headers, http::header::AUTHORIZATION),
-                    accept_encoding: crate::ai_execute_support::header_string(&parts.headers, http::header::ACCEPT_ENCODING),
-                    accept: crate::ai_execute_support::header_string(&parts.headers, http::header::ACCEPT),
+                    authorization: aether_integration_tests::support::ai_execute_support::header_string(&parts.headers, http::header::AUTHORIZATION),
+                    accept_encoding: aether_integration_tests::support::ai_execute_support::header_string(&parts.headers, http::header::ACCEPT_ENCODING),
+                    accept: aether_integration_tests::support::ai_execute_support::header_string(&parts.headers, http::header::ACCEPT),
                 });
 
                 let split_at = sentinel.len() / 2;
@@ -369,12 +369,13 @@ async fn ai_execute_stream_pii_redaction_round_trip() {
     assert!(!provider_body_text.contains("stream.user@example.com"));
     assert!(provider_body_text.contains("<AETHER:EMAIL:"));
 
-    let stored_candidates = crate::ai_execute_support::wait_for_request_candidate_status(
-        request_candidate_repository.as_ref(),
-        "trace-ai-execute-stream-pii-redaction",
-        RequestCandidateStatus::Success,
-    )
-    .await;
+    let stored_candidates =
+        aether_integration_tests::support::ai_execute_support::wait_for_request_candidate_status(
+            request_candidate_repository.as_ref(),
+            "trace-ai-execute-stream-pii-redaction",
+            RequestCandidateStatus::Success,
+        )
+        .await;
     assert_eq!(stored_candidates.len(), 1);
     assert_eq!(stored_candidates[0].status, RequestCandidateStatus::Success);
 
