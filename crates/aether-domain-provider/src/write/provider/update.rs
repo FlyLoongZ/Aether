@@ -7,7 +7,6 @@ use crate::shared::support::{
 };
 use crate::write::normalize::apply_upstream_http_mode;
 use crate::write::normalize::normalize_chat_pii_redaction_config;
-use crate::write::normalize::normalize_pool_advanced_config;
 use crate::write::normalize::normalize_provider_type_input;
 use crate::write::normalize::set_responses_websocket_enabled;
 use crate::write::normalize::validate_responses_websocket_config;
@@ -299,23 +298,6 @@ pub async fn build_admin_update_provider_record<H: ProviderHost + ?Sized>(
                 let value = normalize_provider_transfer_limit_json(value, field_name)?;
                 config_map.insert(field_name.to_string(), json!(value));
             }
-        }
-    }
-
-    if fields.contains("pool_advanced") {
-        if fields.is_null("pool_advanced") {
-            config_map.remove("pool_advanced");
-        } else {
-            let value = normalize_pool_advanced_config(payload.pool_advanced)?
-                .ok_or_else(|| "pool_advanced 必须是 JSON 对象".to_string())?;
-            let value = admin_restore_secret_safe_json(
-                existing
-                    .config
-                    .as_ref()
-                    .and_then(|config| config.get("pool_advanced")),
-                &value,
-            );
-            config_map.insert("pool_advanced".to_string(), value);
         }
     }
 

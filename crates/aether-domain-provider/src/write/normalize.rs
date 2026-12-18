@@ -183,20 +183,6 @@ pub(crate) fn normalize_max_probe_interval_minutes(value: i32) -> Result<i32, St
     }
 }
 
-pub(crate) fn normalize_pool_advanced_config(
-    value: Option<serde_json::Value>,
-) -> Result<Option<serde_json::Value>, String> {
-    let Some(value) = value else {
-        return Ok(None);
-    };
-    match value {
-        serde_json::Value::Null => Ok(None),
-        // `pool_advanced: {}` still means "enable pool mode with defaults".
-        serde_json::Value::Object(map) => Ok(Some(serde_json::Value::Object(map))),
-        _ => Err("pool_advanced 必须是 JSON 对象".to_string()),
-    }
-}
-
 pub(crate) fn normalize_chat_pii_redaction_config(
     value: Option<serde_json::Value>,
 ) -> Result<Option<serde_json::Value>, String> {
@@ -385,20 +371,12 @@ mod tests {
         apply_upstream_http_mode, normalize_allow_auth_channel_mismatch_formats,
         normalize_api_format_json_object_keys, normalize_api_format_list, normalize_auth_type,
         normalize_auth_type_by_format, normalize_chat_pii_redaction_config,
-        normalize_pool_advanced_config, normalize_provider_type_input, normalize_rate_multipliers,
+        normalize_provider_type_input, normalize_rate_multipliers,
         reconcile_allow_auth_channel_mismatch_formats, remove_responses_websocket_enabled,
         set_responses_websocket_enabled, validate_responses_websocket_config,
         validate_vertex_api_formats,
     };
     use serde_json::json;
-
-    #[test]
-    fn normalize_pool_advanced_preserves_empty_object() {
-        assert_eq!(
-            normalize_pool_advanced_config(Some(json!({}))).expect("empty object should normalize"),
-            Some(json!({}))
-        );
-    }
 
     #[test]
     fn rate_multipliers_require_non_negative_finite_numbers() {
@@ -413,18 +391,6 @@ mod tests {
         ] {
             assert!(normalize_rate_multipliers(Some(value)).is_err());
         }
-    }
-
-    #[test]
-    fn normalize_pool_advanced_rejects_legacy_booleans() {
-        assert_eq!(
-            normalize_pool_advanced_config(Some(json!(true))).unwrap_err(),
-            "pool_advanced 必须是 JSON 对象"
-        );
-        assert_eq!(
-            normalize_pool_advanced_config(Some(json!(false))).unwrap_err(),
-            "pool_advanced 必须是 JSON 对象"
-        );
     }
 
     #[test]

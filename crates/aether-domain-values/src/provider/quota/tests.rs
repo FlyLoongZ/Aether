@@ -6,10 +6,9 @@ use super::{
     normalize_codex_reset_credit_consume_outcome, parse_antigravity_quota_summary_response,
     parse_antigravity_usage_response, parse_codex_backend_me_response, parse_codex_usage_headers,
     parse_codex_websocket_rate_limits_response, parse_codex_wham_reset_credits_detail_response,
-    parse_codex_wham_usage_response, provider_auto_remove_quota_exhausted_keys,
-    quota_refresh_success_invalid_state, should_auto_remove_structured_reason,
-    CodexQuotaMergeContext, CodexQuotaWindowCoverage, OAUTH_ACCOUNT_BLOCK_PREFIX,
-    OAUTH_EXPIRED_PREFIX, OAUTH_REFRESH_FAILED_PREFIX, OAUTH_REQUEST_FAILED_PREFIX,
+    parse_codex_wham_usage_response, quota_refresh_success_invalid_state, CodexQuotaMergeContext,
+    CodexQuotaWindowCoverage, OAUTH_ACCOUNT_BLOCK_PREFIX, OAUTH_EXPIRED_PREFIX,
+    OAUTH_REFRESH_FAILED_PREFIX, OAUTH_REQUEST_FAILED_PREFIX,
 };
 use aether_contracts::{ExecutionResult, ResponseBody};
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
@@ -1762,23 +1761,6 @@ fn execution_error_detail_preserves_structured_code_and_message() {
 }
 
 #[test]
-fn provider_auto_remove_quota_exhausted_keys_defaults_to_false() {
-    assert!(!provider_auto_remove_quota_exhausted_keys(None));
-    assert!(!provider_auto_remove_quota_exhausted_keys(Some(&json!({
-        "pool_advanced": {}
-    }))));
-}
-
-#[test]
-fn provider_auto_remove_quota_exhausted_keys_reads_pool_advanced_flag() {
-    assert!(provider_auto_remove_quota_exhausted_keys(Some(&json!({
-        "pool_advanced": {
-            "auto_remove_quota_exhausted_keys": true
-        }
-    }))));
-}
-
-#[test]
 fn codex_runtime_invalid_reason_marks_401_as_expired() {
     assert_eq!(
         codex_runtime_invalid_reason(401, Some("session expired")),
@@ -2016,170 +1998,6 @@ fn codex_invalid_state_allows_account_block_to_override_oauth_expired() {
 }
 
 #[test]
-fn auto_remove_structured_reason_removes_oauth_token_invalidated() {
-    assert!(should_auto_remove_structured_reason(Some(
-        "[OAUTH_EXPIRED] token invalidated"
-    )));
-}
-
-#[test]
-fn auto_remove_structured_reason_keeps_oauth_token_expired() {
-    assert!(!should_auto_remove_structured_reason(Some(
-        "[OAUTH_EXPIRED] session expired"
-    )));
-}
-
-#[test]
-fn auto_remove_refresh_failed_after_access_token_expiry() {
-    let mut key = StoredProviderCatalogKey::new(
-        "key-1".to_string(),
-        "provider-1".to_string(),
-        "key-1".to_string(),
-        "oauth".to_string(),
-        None,
-        true,
-    )
-    .expect("key should build");
-    key.expires_at = Some(ts(1_000));
-    key.oauth_invalid_reason = Some(format!(
-        "{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
-    ));
-
-    assert!(!super::should_auto_remove_oauth_invalid_key(
-        &key, None, false, 999
-    ));
-    assert!(super::should_auto_remove_oauth_invalid_key(
-        &key, None, false, 1_000
-    ));
-}
-
-#[test]
-fn auto_remove_combined_refresh_and_access_token_failure() {
-    let mut key = StoredProviderCatalogKey::new(
-        "key-1".to_string(),
-        "provider-1".to_string(),
-        "key-1".to_string(),
-        "oauth".to_string(),
-        None,
-        true,
-    )
-    .expect("key should build");
-    key.expires_at = Some(ts(2_000));
-    key.oauth_invalid_reason = Some(format!(
-        "{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
-    ));
-
-    assert!(super::should_auto_remove_oauth_invalid_key(
-        &key, None, true, 1_000,
-    ));
-}
-
-#[test]
-fn auto_remove_existing_oauth_expired_after_terminal_refresh_failure() {
-    let mut key = StoredProviderCatalogKey::new(
-        "key-1".to_string(),
-        "provider-1".to_string(),
-        "key-1".to_string(),
-        "oauth".to_string(),
-        None,
-        true,
-    )
-    .expect("key should build");
-    key.expires_at = Some(ts(2_000));
-    key.oauth_invalid_reason = Some(format!(
-        "{OAUTH_EXPIRED_PREFIX}access token invalid\n{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
-    ));
-
-    assert!(super::should_auto_remove_oauth_invalid_key(
-        &key, None, false, 1_000,
-    ));
-}
-
-#[test]
-fn candidate_oauth_expired_is_not_auto_remove_proof_by_itself() {
-    let mut key = StoredProviderCatalogKey::new(
-        "key-1".to_string(),
-        "provider-1".to_string(),
-        "key-1".to_string(),
-        "oauth".to_string(),
-        None,
-        true,
-    )
-    .expect("key should build");
-    key.expires_at = Some(ts(2_000));
-    key.oauth_invalid_reason = Some(format!(
-        "{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败 (401): refresh_token 无效、已过期或已撤销，请重新登录授权"
-    ));
-
-    assert!(!super::should_auto_remove_oauth_invalid_key(
-        &key,
-        Some("[OAUTH_EXPIRED] access token invalid"),
-        false,
-        1_000,
-    ));
-}
-
-#[test]
-fn oauth_token_invalid_is_auto_remove_proof_by_itself() {
-    let mut key = StoredProviderCatalogKey::new(
-        "key-1".to_string(),
-        "provider-1".to_string(),
-        "key-1".to_string(),
-        "oauth".to_string(),
-        None,
-        true,
-    )
-    .expect("key should build");
-    key.expires_at = Some(ts(1_000));
-    key.oauth_invalid_reason = Some("oauth_token_invalid".to_string());
-
-    assert!(super::should_auto_remove_oauth_invalid_key(
-        &key,
-        Some("oauth_token_invalid"),
-        false,
-        1_001,
-    ));
-}
-
-#[test]
-fn does_not_auto_remove_access_token_failure_without_refresh_failure() {
-    let mut key = StoredProviderCatalogKey::new(
-        "key-1".to_string(),
-        "provider-1".to_string(),
-        "key-1".to_string(),
-        "oauth".to_string(),
-        None,
-        true,
-    )
-    .expect("key should build");
-    key.expires_at = Some(ts(1_000));
-    key.oauth_invalid_reason = Some(format!("{OAUTH_EXPIRED_PREFIX}session expired"));
-
-    assert!(!super::should_auto_remove_oauth_invalid_key(
-        &key, None, false, 1_001
-    ));
-}
-
-#[test]
-fn does_not_auto_remove_non_terminal_refresh_failure() {
-    let mut key = StoredProviderCatalogKey::new(
-        "key-1".to_string(),
-        "provider-1".to_string(),
-        "key-1".to_string(),
-        "oauth".to_string(),
-        None,
-        true,
-    )
-    .expect("key should build");
-    key.expires_at = Some(ts(1_000));
-    key.oauth_invalid_reason = Some(format!("{OAUTH_REFRESH_FAILED_PREFIX}Token 续期失败"));
-
-    assert!(!super::should_auto_remove_oauth_invalid_key(
-        &key, None, true, 1_001
-    ));
-}
-
-#[test]
 fn quota_refresh_success_clears_refresh_failed_marker() {
     let mut key = StoredProviderCatalogKey::new(
         "key-1".to_string(),
@@ -2193,16 +2011,6 @@ fn quota_refresh_success_clears_refresh_failed_marker() {
     key.oauth_invalid_reason = Some("[REFRESH_FAILED] Token 续期失败".to_string());
 
     assert_eq!(quota_refresh_success_invalid_state(&key), (None, None));
-}
-
-#[test]
-fn auto_remove_structured_reason_keeps_request_and_refresh_failures() {
-    assert!(!should_auto_remove_structured_reason(Some(
-        "[REQUEST_FAILED] 账号状态检查失败"
-    )));
-    assert!(!should_auto_remove_structured_reason(Some(
-        "[REFRESH_FAILED] Token 续期失败 (401): refresh_token 已失效"
-    )));
 }
 
 /// Header set captured from a `gpt-5.6-sol` response: the request was metered against the

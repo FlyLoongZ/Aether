@@ -18,10 +18,6 @@ pub use aether_contracts::{ExecutionPlan, EXECUTION_REQUEST_FOLLOW_REDIRECTS_HEA
 pub use aether_data_contracts::repository::background_tasks::BackgroundTaskReadRepository;
 pub use aether_data_contracts::repository::management_tokens::ManagementTokenReadRepository;
 pub use aether_data_contracts::repository::oauth_providers::OAuthProviderReadRepository;
-pub use aether_data_contracts::repository::pool_scores::{
-    GetPoolMemberScoresByIdsQuery, PoolMemberHardState, PoolMemberIdentity, PoolMemberProbeStatus,
-    PoolScoreReadRepository, PoolScoreScope, StoredPoolMemberScore, UpsertPoolMemberScore,
-};
 pub use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyCredentialsCasUpdate, ProviderCatalogReadRepository,
     ProviderCatalogWriteRepository, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
@@ -31,7 +27,6 @@ pub use aether_data_contracts::repository::users::{StoredUserAuthRecord, StoredU
 pub use aether_data_memory::background_tasks::InMemoryBackgroundTaskRepository;
 pub use aether_data_memory::management_tokens::InMemoryManagementTokenRepository;
 pub use aether_data_memory::oauth_providers::InMemoryOAuthProviderRepository;
-pub use aether_data_memory::pool_scores::InMemoryPoolMemberScoreRepository;
 pub use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 pub use aether_data_memory::proxy_nodes::InMemoryProxyNodeRepository;
 pub use aether_data_memory::users::InMemoryUserReadRepository;
@@ -475,70 +470,6 @@ pub fn current_unix_secs() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_secs())
         .unwrap_or(0)
-}
-
-/// The scope every provider-key pool score is filed under.
-pub fn provider_key_pool_score_scope() -> PoolScoreScope {
-    use aether_data_contracts::repository::pool_scores::{
-        POOL_SCORE_CAPABILITY_ACCOUNT, POOL_SCORE_SCOPE_KIND_ACCOUNT,
-    };
-    PoolScoreScope {
-        capability: POOL_SCORE_CAPABILITY_ACCOUNT.to_string(),
-        scope_kind: POOL_SCORE_SCOPE_KIND_ACCOUNT.to_string(),
-        scope_id: None,
-    }
-}
-
-/// The stable row id for one provider key's score.
-pub fn provider_key_pool_score_id(identity: &PoolMemberIdentity, scope: &PoolScoreScope) -> String {
-    let raw = format!(
-        "{}:{}:{}:{}:{}:{}:{}",
-        identity.pool_kind,
-        identity.pool_id,
-        identity.member_kind,
-        identity.member_id,
-        scope.capability,
-        scope.scope_kind,
-        scope.scope_id.as_deref().unwrap_or("*")
-    );
-    format!(
-        "pms-{:016x}-{:016x}",
-        aether_ai_formats::planner_pure::stable_hash(raw.as_bytes()),
-        aether_ai_formats::planner_pure::stable_hash(identity.member_id.as_bytes())
-    )
-}
-
-/// The `AuthInvalid` pool-score row the import scenarios seed before an
-/// explicit reauthorization replaces it with a schedulable score.
-pub fn auth_invalid_pool_score(key: &StoredProviderCatalogKey) -> StoredPoolMemberScore {
-    let identity = PoolMemberIdentity::provider_api_key(key.provider_id.clone(), key.id.clone());
-    let scope = provider_key_pool_score_scope();
-    let ranked_at = ts(1_700_000_000);
-    StoredPoolMemberScore {
-        id: provider_key_pool_score_id(&identity, &scope),
-        pool_kind: identity.pool_kind,
-        pool_id: identity.pool_id,
-        member_kind: identity.member_kind,
-        member_id: identity.member_id,
-        capability: scope.capability,
-        scope_kind: scope.scope_kind,
-        scope_id: scope.scope_id,
-        score: 0.0,
-        hard_state: PoolMemberHardState::AuthInvalid,
-        score_version: 1,
-        score_reason: Value::Null,
-        last_ranked_at: Some(ranked_at),
-        last_scheduled_at: None,
-        last_success_at: None,
-        last_failure_at: None,
-        failure_count: 0,
-        last_probe_attempt_at: None,
-        last_probe_success_at: None,
-        last_probe_failure_at: None,
-        probe_failure_count: 0,
-        probe_status: PoolMemberProbeStatus::Never,
-        updated_at: ranked_at,
-    }
 }
 
 pub fn provider_oauth_device_session_storage_key(session_id: &str) -> String {

@@ -5,8 +5,6 @@ use chrono::{DateTime, Utc};
 use serde_json::json;
 use std::collections::BTreeMap;
 
-use super::status as provider_status;
-
 const OAUTH_ACCOUNT_BLOCK_PREFIX: &str = "[ACCOUNT_BLOCK] ";
 const OAUTH_REFRESH_FAILED_PREFIX: &str = "[REFRESH_FAILED] ";
 const OAUTH_EXPIRED_PREFIX: &str = "[OAUTH_EXPIRED] ";
@@ -16,116 +14,6 @@ const CODEX_ADDITIONAL_QUOTA_WINDOWS_KEY: &str = "additional_quota_windows";
 const CODEX_ACTIVE_LIMIT_HEADER: &str = "x-codex-active-limit";
 const CODEX_HEADER_PREFIX: &str = "x-codex-";
 const CODEX_LIMIT_NAME_HEADER_SUFFIX: &str = "-limit-name";
-
-pub fn provider_auto_remove_banned_keys(config: Option<&serde_json::Value>) -> bool {
-    config
-        .and_then(|value| value.get("pool_advanced"))
-        .and_then(serde_json::Value::as_object)
-        .and_then(|object| object.get("auto_remove_banned_keys"))
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false)
-}
-
-pub fn provider_auto_remove_quota_exhausted_keys(config: Option<&serde_json::Value>) -> bool {
-    config
-        .and_then(|value| value.get("pool_advanced"))
-        .and_then(serde_json::Value::as_object)
-        .and_then(|object| object.get("auto_remove_quota_exhausted_keys"))
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false)
-}
-
-pub fn should_auto_remove_structured_reason(reason: Option<&str>) -> bool {
-    provider_status::should_auto_remove_account_state(&provider_status::resolve_pool_account_state(
-        None, None, reason,
-    ))
-}
-
-fn oauth_reason_has_tag(reason: Option<&str>, tag: &str) -> bool {
-    reason
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .is_some_and(|reason| {
-            reason
-                .lines()
-                .map(str::trim)
-                .any(|line| line.starts_with(tag))
-        })
-}
-
-fn oauth_refresh_failure_is_terminal(reason: Option<&str>) -> bool {
-    reason
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .is_some_and(|reason| {
-            reason
-                .lines()
-                .map(str::trim)
-                .filter(|line| line.starts_with(OAUTH_REFRESH_FAILED_PREFIX))
-                .any(|line| {
-                    let lowered = line.to_ascii_lowercase();
-                    lowered.contains("invalid_grant")
-                        || lowered.contains("invalid_refresh_token")
-                        || lowered.contains("refresh_token_expired")
-                        || lowered.contains("could not validate your refresh token")
-                        || lowered.contains("refresh_token 无效")
-                        || lowered.contains("已过期或已撤销")
-                        || lowered.contains("已被使用并轮换")
-                        || (lowered.contains("refresh token")
-                            && ["expired", "revoked", "invalid", "reused"]
-                                .iter()
-                                .any(|keyword| lowered.contains(keyword)))
-                })
-        })
-}
-
-fn oauth_access_token_expired(key: &StoredProviderCatalogKey, now_unix_secs: u64) -> bool {
-    let now = if now_unix_secs == 0 {
-        Utc::now()
-    } else {
-        instant_unix_secs(now_unix_secs).unwrap_or_else(Utc::now)
-    };
-    key.expires_at
-        .is_none_or(|expires_at| expires_at == DateTime::<Utc>::UNIX_EPOCH || expires_at <= now)
-}
-
-/// Widens an epoch-seconds caller value into the stored instant form.
-fn instant_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
-    i64::try_from(unix_secs)
-        .ok()
-        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
-}
-
-pub fn should_auto_remove_oauth_invalid_key(
-    key: &StoredProviderCatalogKey,
-    candidate_reason: Option<&str>,
-    access_token_invalid_proven: bool,
-    now_unix_secs: u64,
-) -> bool {
-    if should_auto_remove_structured_reason(candidate_reason)
-        || should_auto_remove_structured_reason(key.oauth_invalid_reason.as_deref())
-    {
-        return true;
-    }
-
-    let refresh_token_failed = oauth_reason_has_tag(candidate_reason, OAUTH_REFRESH_FAILED_PREFIX)
-        || oauth_reason_has_tag(
-            key.oauth_invalid_reason.as_deref(),
-            OAUTH_REFRESH_FAILED_PREFIX,
-        );
-    if !refresh_token_failed {
-        return false;
-    }
-    if !oauth_refresh_failure_is_terminal(candidate_reason)
-        && !oauth_refresh_failure_is_terminal(key.oauth_invalid_reason.as_deref())
-    {
-        return false;
-    }
-
-    access_token_invalid_proven
-        || oauth_reason_has_tag(key.oauth_invalid_reason.as_deref(), OAUTH_EXPIRED_PREFIX)
-        || oauth_access_token_expired(key, now_unix_secs)
-}
 
 pub fn normalize_string_id_list(values: Option<Vec<String>>) -> Option<Vec<String>> {
     let mut out = Vec::new();
@@ -2992,6 +2880,13 @@ fn codex_merge_invalid_reason(current: &str, candidate_reason: &str) -> String {
         return current.to_string();
     }
     candidate_reason.to_string()
+}
+
+/// Widens an epoch-seconds caller value into the stored instant form.
+fn instant_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
 }
 
 pub fn codex_build_invalid_state(

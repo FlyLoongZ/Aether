@@ -610,7 +610,7 @@ async fn gateway_completes_admin_provider_oauth_key_locally_with_trusted_admin_p
 
     let mut provider = sample_provider("provider-codex", "codex", 10);
     provider.provider_type = "codex".to_string();
-    provider.config = Some(json!({"pool_advanced": {}}));
+    provider.config = None;
 
     let mut key = sample_key(
         "key-codex-oauth",
@@ -656,11 +656,6 @@ async fn gateway_completes_admin_provider_oauth_key_locally_with_trusted_admin_p
         }
     }));
 
-    let score_identity = PoolMemberIdentity::provider_api_key("provider-codex", "key-codex-oauth");
-    let score_scope = provider_key_pool_score_scope();
-    let invalid_score = auth_invalid_pool_score(&key);
-    assert_eq!(invalid_score.hard_state, PoolMemberHardState::AuthInvalid);
-
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
         vec![],
@@ -668,9 +663,6 @@ async fn gateway_completes_admin_provider_oauth_key_locally_with_trusted_admin_p
     ));
     *namespace_race_repository.lock().expect("mutex should lock") =
         Some(Arc::clone(&provider_catalog_repository));
-    let pool_score_repository =
-        Arc::new(InMemoryPoolMemberScoreRepository::seed(vec![invalid_score]));
-
     let (_upstream_url, upstream_handle) = start_server(upstream).await;
     let (token_url, token_handle) = start_server(token_server).await;
     let gateway = build_router_with_state(
@@ -679,7 +671,6 @@ async fn gateway_completes_admin_provider_oauth_key_locally_with_trusted_admin_p
                 GatewayDataState::with_provider_catalog_repository_for_tests(
                     provider_catalog_repository.clone(),
                 )
-                .with_pool_score_repository_for_tests(Arc::clone(&pool_score_repository))
                 .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
             )
             .with_provider_oauth_state_entry_for_tests(
@@ -796,17 +787,6 @@ async fn gateway_completes_admin_provider_oauth_key_locally_with_trusted_admin_p
             .as_ref()
             .and_then(|snapshot| snapshot.get("quota")),
         Some(&Value::Null)
-    );
-    let scores = pool_score_repository
-        .get_pool_member_scores_by_ids(&GetPoolMemberScoresByIdsQuery {
-            ids: vec![provider_key_pool_score_id(&score_identity, &score_scope)],
-        })
-        .await
-        .expect("pool score should load");
-    assert_eq!(scores.len(), 1);
-    assert!(
-        scores[0].hard_state.schedulable(),
-        "OAuth completion should replace AuthInvalid with a schedulable score"
     );
     let decrypted_api_key = decrypt_persisted_provider_api_key(persisted);
     assert_eq!(decrypted_api_key, "new-codex-access-token");

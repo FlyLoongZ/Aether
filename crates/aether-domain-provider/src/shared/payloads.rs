@@ -240,8 +240,6 @@ pub struct AdminProviderCreateRequest {
     )]
     pub request_timeout: Option<f64>,
     #[serde(default)]
-    pub pool_advanced: Option<serde_json::Value>,
-    #[serde(default)]
     pub failover_rules: Option<serde_json::Value>,
     #[serde(default)]
     pub config: Option<serde_json::Value>,
@@ -302,8 +300,6 @@ pub struct AdminProviderUpdateRequest {
         deserialize_with = "deserialize_optional_f64_from_number_or_string"
     )]
     pub request_timeout: Option<f64>,
-    #[serde(default)]
-    pub pool_advanced: Option<serde_json::Value>,
     #[serde(default)]
     pub failover_rules: Option<serde_json::Value>,
     #[serde(default)]

@@ -25,7 +25,6 @@ use serde_json::json;
 pub const ADMIN_PROVIDER_MAPPING_PREVIEW_MAX_KEYS: usize = 200;
 pub const ADMIN_PROVIDER_MAPPING_PREVIEW_MAX_MODELS: usize = 500;
 pub const ADMIN_PROVIDER_MAPPING_PREVIEW_FETCH_LIMIT: usize = 10_000;
-pub const ADMIN_PROVIDER_POOL_QUOTA_PROBE_ACTIVE_SET_PREFIX: &str = "ap:quota_probe:active_members";
 pub const ADMIN_PROVIDER_OAUTH_DATA_UNAVAILABLE_DETAIL: &str =
     "Admin provider OAuth data unavailable";
 pub const PROVIDER_MAX_TRANSFER_COUNT_CONFIG_KEY: &str = "max_transfer_count";
@@ -87,21 +86,6 @@ pub fn provider_transfer_limit_from_config(
         .and_then(serde_json::Value::as_u64)
         .unwrap_or(0)
 }
-
-/// The runtime set key tracking a provider's in-flight quota probes.
-pub fn admin_provider_pool_quota_probe_active_members_key(provider_id: &str) -> String {
-    format!("{ADMIN_PROVIDER_POOL_QUOTA_PROBE_ACTIVE_SET_PREFIX}:{provider_id}")
-}
-
-/// The pool configuration vocabulary, re-exported rather than redefined.
-///
-/// `aether-provider-pool` owns these four types; the app reaches them through
-/// this path (`handlers/admin/provider/pool/…` and `pool_admin/…`), so moving
-/// `shared/` must not move the definition.
-pub use aether_provider_pool::config::{
-    AdminProviderPoolConfig, AdminProviderPoolRuntimeState, AdminProviderPoolSchedulingPreset,
-    AdminProviderPoolUnschedulableRule,
-};
 
 /// The wire shape of one provider-delete task.
 ///

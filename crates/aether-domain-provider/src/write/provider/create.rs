@@ -6,7 +6,6 @@ use crate::shared::support::{
     PROVIDER_MAX_TRANSFER_COUNT_CONFIG_KEY, PROVIDER_MAX_TRANSFER_TIMEOUT_SECONDS_CONFIG_KEY,
 };
 use crate::write::normalize::normalize_chat_pii_redaction_config;
-use crate::write::normalize::normalize_pool_advanced_config;
 use crate::write::normalize::normalize_provider_type_input;
 use crate::write::normalize::set_responses_websocket_enabled;
 use crate::write::normalize::validate_responses_websocket_config;
@@ -144,9 +143,6 @@ pub async fn build_admin_create_provider_record<H: ProviderHost + ?Sized>(
         if let Some(value) = value {
             config_map.insert(field_name.to_string(), json!(value));
         }
-    }
-    if let Some(value) = normalize_pool_advanced_config(payload.pool_advanced)? {
-        config_map.insert("pool_advanced".to_string(), value);
     }
     if let Some(enabled) = payload.codex_fingerprint_convergence_enabled {
         if provider_type != "codex" && enabled {

@@ -8,7 +8,6 @@ mod control_support;
 
 use control_support::*;
 
-use aether_ai_planner::pool_scores::build_provider_key_pool_score_upsert;
 use aether_contracts::ExecutionPlan;
 use aether_data_contracts::repository::auth::{
     StoredAuthApiKeyExportRecord, StoredAuthApiKeySnapshot,
@@ -21,10 +20,6 @@ use aether_data_contracts::repository::global_models::{
 use aether_data_contracts::repository::oauth_providers::{
     OAuthProviderReadRepository, StoredOAuthProviderConfig,
 };
-use aether_data_contracts::repository::pool_scores::{
-    GetPoolMemberScoresByIdsQuery, PoolMemberHardState, PoolMemberIdentity, PoolMemberProbeStatus,
-    PoolScoreReadRepository,
-};
 use aether_data_contracts::repository::provider_catalog::ProviderCatalogReadRepository;
 use aether_data_contracts::repository::users::StoredUserAuthRecord;
 use aether_data_contracts::repository::wallet::WalletLookupKey;
@@ -32,11 +27,9 @@ use aether_data_memory::auth::InMemoryAuthApiKeySnapshotRepository;
 use aether_data_memory::auth_modules::InMemoryAuthModuleReadRepository;
 use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
 use aether_data_memory::oauth_providers::InMemoryOAuthProviderRepository;
-use aether_data_memory::pool_scores::InMemoryPoolMemberScoreRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
 use aether_gateway::build_router_with_state;
 use aether_gateway_data::GatewayDataState;
-use aether_pool_core::{provider_key_pool_score_id, provider_key_pool_score_scope};
 use aether_system_config::{
     decrypt_or_migrate_identity_oauth_provider_client_secret, open_auth_api_key_secret,
     open_provider_catalog_credential, ProviderCatalogCredentialField,
@@ -2699,7 +2692,7 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
 
     let mut provider = sample_provider("provider-codex-existing", "oauth-import-provider", 10);
     provider.provider_type = "codex".to_string();
-    provider.config = Some(json!({"pool_advanced": {}}));
+    provider.config = None;
     let endpoint = sample_endpoint(
         "endpoint-codex-existing",
         "provider-codex-existing",
@@ -2743,30 +2736,11 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
         "quota": {"used_ratio": 0.9},
     }));
 
-    let score_identity =
-        PoolMemberIdentity::provider_api_key("provider-codex-existing", "key-codex-existing");
-    let score_scope = provider_key_pool_score_scope();
-    let mut invalid_score = build_provider_key_pool_score_upsert(
-        &existing_key,
-        "codex",
-        None,
-        1_700_000_000,
-        aether_pool_core::PoolMemberScoreRules::default(),
-    )
-    .into_stored();
-    invalid_score.last_failure_at = Some(ts(1_700_000_000));
-    invalid_score.failure_count = 9;
-    invalid_score.last_probe_failure_at = Some(ts(1_700_000_000));
-    invalid_score.probe_failure_count = 4;
-    invalid_score.probe_status = PoolMemberProbeStatus::Failed;
-    assert_eq!(invalid_score.hard_state, PoolMemberHardState::AuthInvalid);
     let provider_catalog_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![provider],
         vec![endpoint],
         vec![existing_key],
     ));
-    let pool_score_repository =
-        Arc::new(InMemoryPoolMemberScoreRepository::seed(vec![invalid_score]));
     let global_model_repository = Arc::new(InMemoryGlobalModelReadRepository::seed(Vec::<
         StoredPublicGlobalModel,
     >::new()));
@@ -2791,7 +2765,6 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
     .with_global_model_repository_for_tests(Arc::clone(&global_model_repository))
     .attach_auth_module_repository_for_tests(Arc::clone(&auth_module_repository))
     .attach_oauth_provider_repository_for_tests(Arc::clone(&oauth_provider_repository))
-    .with_pool_score_repository_for_tests(Arc::clone(&pool_score_repository))
     .with_system_config_values_for_tests(Vec::<(String, Value)>::new())
     .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY);
 
@@ -2804,7 +2777,6 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
 
     let mut import_payload =
         sample_oauth_system_import_payload("oauth-access-token-new", "oauth-refresh-token-new");
-    import_payload["providers"][0]["config"] = json!({"pool_advanced": {}});
     let response = reqwest::Client::new()
         .post(format!("{gateway_url}/api/admin/system/config/import"))
         .bearer_auth(admin_access_token())
@@ -2879,24 +2851,6 @@ async fn gateway_overwrites_oauth_provider_key_credentials_from_admin_system_imp
     assert_eq!(auth_config["plan_type"], "plus");
     assert!(auth_config.get("token_type").is_none());
     assert!(auth_config.get("expires_at").is_none());
-
-    let scores = pool_score_repository
-        .get_pool_member_scores_by_ids(&GetPoolMemberScoresByIdsQuery {
-            ids: vec![provider_key_pool_score_id(&score_identity, &score_scope)],
-        })
-        .await
-        .expect("pool score should load");
-    assert_eq!(scores.len(), 1);
-    assert!(
-        scores[0].hard_state.schedulable(),
-        "OAuth credential import should reset the pool score: {:?}",
-        scores[0]
-    );
-    assert_eq!(scores[0].last_failure_at, None);
-    assert_eq!(scores[0].failure_count, 0);
-    assert_eq!(scores[0].last_probe_failure_at, None);
-    assert_eq!(scores[0].probe_failure_count, 0);
-    assert_eq!(scores[0].probe_status, PoolMemberProbeStatus::Never);
 
     drop(gateway_handle);
     drop(refresh_handle);

@@ -234,7 +234,6 @@ pub fn build_admin_provider_summary_value(
         "proxy": admin_secret_safe_proxy(provider.proxy.as_ref()),
         "stream_first_byte_timeout": provider.stream_first_byte_timeout_secs,
         "request_timeout": provider.request_timeout_secs,
-        "pool_advanced": admin_secret_safe_json(config.and_then(|cfg| cfg.get("pool_advanced"))),
         "failover_rules": admin_secret_safe_json(config.and_then(|cfg| cfg.get("failover_rules"))),
         "chat_pii_redaction": admin_secret_safe_json(config.and_then(|cfg| cfg.get("chat_pii_redaction"))),
         "total_endpoints": total_endpoints,

@@ -534,7 +534,6 @@ async fn gateway_handles_admin_provider_summary_locally_with_trusted_admin_princ
             Some(45.0),
             Some(12.0),
             Some(json!({
-                "pool_advanced": {"enabled": true},
                 "failover_rules": {"strategy": "ordered"},
                 "chat_pii_redaction": {"enabled": true},
                 "kiro": {"simulated_cache_enabled": true},
@@ -1078,7 +1077,6 @@ async fn gateway_creates_admin_provider_locally_with_trusted_admin_principal() {
                 "codex": {"pass_through_cyber_flag_interrupt": true}
             },
             "codex_fingerprint_convergence_enabled": true,
-            "pool_advanced": {},
             "failover_rules": {"strategy": "ordered"},
             "proxy": {"url": "https://proxy.example"}
         }))
@@ -1133,14 +1131,6 @@ async fn gateway_creates_admin_provider_locally_with_trusted_admin_principal() {
         Some(aether_contracts::MAX_EXECUTION_REQUEST_TIMEOUT_SECS as f64)
     );
     assert!(created.keep_priority_on_conversion);
-    assert_eq!(
-        created
-            .config
-            .as_ref()
-            .and_then(|value| value.get("pool_advanced"))
-            .cloned(),
-        Some(json!({}))
-    );
     assert_eq!(
         created
             .config

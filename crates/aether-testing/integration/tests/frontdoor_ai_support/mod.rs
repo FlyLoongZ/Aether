@@ -20,7 +20,6 @@ use aether_data::DataLayerError;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidate_selection::{
     MinimalCandidateSelectionReadRepository, StoredMinimalCandidateSelectionRow,
-    StoredPoolKeyCandidateRowsByKeyIdsQuery, StoredPoolKeyCandidateRowsQuery,
     StoredProviderModelMapping,
 };
 use aether_data_contracts::repository::provider_catalog::{
@@ -507,20 +506,6 @@ impl MinimalCandidateSelectionReadRepository for PendingMinimalCandidateSelectio
     ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
         self.pending_rows().await
     }
-
-    async fn list_pool_key_rows_for_group(
-        &self,
-        _query: &StoredPoolKeyCandidateRowsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        self.pending_rows().await
-    }
-
-    async fn list_pool_key_rows_for_group_key_ids(
-        &self,
-        _query: &StoredPoolKeyCandidateRowsByKeyIdsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        self.pending_rows().await
-    }
 }
 
 /// Candidate reader with a local per-format cache, so a scenario can flip the
@@ -609,20 +594,6 @@ impl MinimalCandidateSelectionReadRepository
             .into_iter()
             .filter(|row| row.global_model_name == requested_model_name)
             .collect())
-    }
-
-    async fn list_pool_key_rows_for_group(
-        &self,
-        _query: &StoredPoolKeyCandidateRowsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        Ok(Vec::new())
-    }
-
-    async fn list_pool_key_rows_for_group_key_ids(
-        &self,
-        _query: &StoredPoolKeyCandidateRowsByKeyIdsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        Ok(Vec::new())
     }
 }
 

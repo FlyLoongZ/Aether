@@ -523,7 +523,7 @@ pub(super) async fn handle_admin_provider_oauth_complete_key<H: ProviderOAuthHos
             return Err(error);
         }
     };
-    let Some(recovered_key) = recovered_key else {
+    let Some(_recovered_key) = recovered_key else {
         let key_exists = match state
             .read_provider_catalog_keys_by_ids(std::slice::from_ref(&key_id))
             .await
@@ -546,13 +546,6 @@ pub(super) async fn handle_admin_provider_oauth_complete_key<H: ProviderOAuthHos
             "授权期间 Key 认证信息已变更，请重新获取授权",
         ));
     };
-    crate::oauth_quota::provisioning::seed_provider_oauth_pool_score(
-        state,
-        &provider.id,
-        &recovered_key,
-        now_unix_secs,
-    )
-    .await;
     release_codex_oauth_account_locks(state, codex_oauth_account_leases).await;
 
     state.spawn_provider_oauth_account_state_refresh_after_update(

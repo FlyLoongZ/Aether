@@ -24,9 +24,6 @@ use super::super::response::{
 };
 use super::provider_query_provider_payload;
 use crate::host::ProviderHost;
-use crate::pool::config::admin_provider_pool_config_from_config_value;
-use crate::pool::runtime::read_admin_provider_pool_runtime_state;
-use crate::shared::support::{AdminProviderPoolConfig, AdminProviderPoolRuntimeState};
 use aether_admin_api::AdminAppState;
 use aether_ai_formats::api::{
     aggregate_claude_stream_sync_response, aggregate_gemini_stream_sync_response,
@@ -52,10 +49,6 @@ use aether_ai_formats::api::{
 use aether_ai_formats::planner_pure::{
     codex_model_capabilities, openai_responses_reasoning_replay_policy,
 };
-use aether_ai_serving::{
-    run_ai_pool_scheduler, AiPoolCandidateFacts, AiPoolCandidateInput, AiPoolCatalogKeyContext,
-    AiPoolRuntimeState, AiPoolSchedulingConfig, AiPoolSchedulingPreset,
-};
 use aether_contracts::unix_time::current_unix_ms;
 use aether_contracts::{ContractError, ExecutionPlan, RequestBody};
 use aether_data_contracts::repository::candidates::{
@@ -64,16 +57,9 @@ use aether_data_contracts::repository::candidates::{
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogProvider,
 };
-use aether_domain_values::provider::pool as admin_provider_pool_pure;
-use aether_gateway_handler_support::catalog::{
-    provider_catalog_key_supports_format, provider_key_health_summary,
-    provider_key_status_snapshot_payload,
-};
-use aether_gateway_handler_support::provider_key_auth::provider_key_auth_semantics;
+use aether_gateway_handler_support::catalog::provider_catalog_key_supports_format;
 use aether_http::max_internal_buffered_body_bytes;
 use aether_model_fetch::json_string_list;
-use aether_pool_core::PoolSchedulingPreset;
-use aether_provider_pool::ProviderPoolService;
 use aether_provider_transport::antigravity::{
     build_antigravity_safe_v1internal_request, build_antigravity_static_identity_headers,
     classify_local_antigravity_request_support, AntigravityEnvelopeRequestType,
@@ -102,7 +88,6 @@ use axum::{
 use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use tracing::{debug, warn};
 use uuid::Uuid;
 
@@ -142,7 +127,6 @@ const ADMIN_PROVIDER_QUERY_INVALID_MAPPED_MODEL_DETAIL: &str =
     "mapped_model_name is not valid for the selected model and endpoint";
 const PROVIDER_QUERY_KEY_MODEL_NOT_ALLOWED_SKIP_REASON: &str = "key_model_not_allowed";
 const DEFAULT_PROVIDER_QUERY_TEST_MESSAGE: &str = "Hello! This is a test message.";
-static PROVIDER_QUERY_POOL_LOAD_BALANCE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 struct ProviderQueryTestCandidate {
     endpoint: StoredProviderCatalogEndpoint,
     key: StoredProviderCatalogKey,
@@ -1104,7 +1088,10 @@ fn provider_query_test_key_sort_key(
     now_unix_secs: u64,
 ) -> (u8, u8, i32, u64, i32) {
     let quota_exhausted =
-        admin_provider_pool_pure::admin_pool_key_account_quota_exhausted(key, provider_type);
+        aether_provider_pool_policy::quota::provider_pool_key_account_quota_exhausted(
+            key,
+            provider_type,
+        );
     let circuit_open = key
         .circuit_breaker_by_format
         .as_ref()
@@ -1138,308 +1125,6 @@ fn provider_query_test_key_sort_key(
         consecutive_failures,
         key.internal_priority,
     )
-}
-
-fn provider_query_pool_sort_seed() -> String {
-    let now_ms = current_unix_ms();
-    let sequence = PROVIDER_QUERY_POOL_LOAD_BALANCE_SEQUENCE.fetch_add(1, AtomicOrdering::Relaxed);
-    format!("{now_ms}:{sequence}")
-}
-
-fn provider_query_ai_pool_scheduling_config(
-    config: &AdminProviderPoolConfig,
-    provider_type: &str,
-) -> AiPoolSchedulingConfig {
-    let presets = config
-        .scheduling_presets
-        .iter()
-        .map(|preset| PoolSchedulingPreset {
-            preset: preset.preset.clone(),
-            enabled: preset.enabled,
-            mode: preset.mode.clone(),
-        })
-        .collect::<Vec<_>>();
-    let normalized_presets = ProviderPoolService::with_builtin_adapters()
-        .normalize_scheduling_presets(provider_type, &presets);
-    AiPoolSchedulingConfig {
-        scheduling_presets: normalized_presets
-            .into_iter()
-            .map(|preset| AiPoolSchedulingPreset {
-                preset: preset.preset,
-                enabled: preset.enabled,
-                mode: preset.mode,
-            })
-            .collect(),
-        lru_enabled: config.lru_enabled,
-        skip_exhausted_accounts: config.skip_exhausted_accounts,
-        cost_limit_per_key_tokens: config.cost_limit_per_key_tokens,
-    }
-}
-
-fn provider_query_ai_pool_runtime_state(
-    runtime: &AdminProviderPoolRuntimeState,
-) -> AiPoolRuntimeState {
-    AiPoolRuntimeState {
-        sticky_bound_key_id: runtime.sticky_bound_key_id.clone(),
-        cooldown_reason_by_key: runtime.cooldown_reason_by_key.clone(),
-        cost_window_usage_by_key: runtime.cost_window_usage_by_key.clone(),
-        latency_avg_ms_by_key: runtime.latency_avg_ms_by_key.clone(),
-        lru_score_by_key: runtime.lru_score_by_key.clone(),
-    }
-}
-
-fn provider_query_pool_json_f64(value: &Value) -> Option<f64> {
-    match value {
-        Value::Number(number) => number.as_f64().filter(|value| value.is_finite()),
-        Value::String(value) => value
-            .trim()
-            .parse::<f64>()
-            .ok()
-            .filter(|value| value.is_finite()),
-        _ => None,
-    }
-}
-
-fn provider_query_normalize_pool_plan_type(value: &str, provider_type: &str) -> Option<String> {
-    let mut normalized = value.trim().to_string();
-    if normalized.is_empty() {
-        return None;
-    }
-
-    let provider_type = provider_type.trim().to_ascii_lowercase();
-    if !provider_type.is_empty() && normalized.to_ascii_lowercase().starts_with(&provider_type) {
-        normalized = normalized[provider_type.len()..]
-            .trim_matches(|ch: char| [' ', ':', '-', '_'].contains(&ch))
-            .to_string();
-    }
-
-    let normalized = normalized.trim().to_ascii_lowercase();
-    (!normalized.is_empty()).then_some(normalized)
-}
-
-fn provider_query_pool_plan_type_from_source(
-    source: &Map<String, Value>,
-    provider_type: &str,
-    fields: &[&str],
-) -> Option<String> {
-    fields.iter().find_map(|field| {
-        source
-            .get(*field)
-            .and_then(Value::as_str)
-            .and_then(|value| provider_query_normalize_pool_plan_type(value, provider_type))
-    })
-}
-
-fn provider_query_derive_pool_oauth_plan_type<H: ProviderHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
-    key: &StoredProviderCatalogKey,
-    provider_type: &str,
-) -> Option<String> {
-    if !provider_key_auth_semantics(key, provider_type).oauth_managed() {
-        return None;
-    }
-
-    let provider_type_key = provider_type.trim().to_ascii_lowercase();
-    if let Some(upstream_metadata) = key.upstream_metadata.as_ref().and_then(Value::as_object) {
-        let provider_bucket = upstream_metadata
-            .get(&provider_type_key)
-            .and_then(Value::as_object);
-        for source in provider_bucket
-            .into_iter()
-            .chain(std::iter::once(upstream_metadata))
-        {
-            if let Some(plan_type) = provider_query_pool_plan_type_from_source(
-                source,
-                provider_type,
-                &[
-                    "plan_type",
-                    "tier",
-                    "subscription_title",
-                    "subscription_plan",
-                    "plan",
-                ],
-            ) {
-                return Some(plan_type);
-            }
-        }
-    }
-
-    state
-        .parse_catalog_auth_config_json(key)
-        .and_then(|auth_config| {
-            provider_query_pool_plan_type_from_source(
-                &auth_config,
-                provider_type,
-                &["plan_type", "tier", "plan", "subscription_plan"],
-            )
-        })
-}
-
-fn provider_query_pool_catalog_key_quota_exhausted(
-    key: &StoredProviderCatalogKey,
-    provider_type: &str,
-    quota_snapshot: Option<&Map<String, Value>>,
-) -> bool {
-    match provider_type.trim().to_ascii_lowercase().as_str() {
-        "codex" | "kiro" => {
-            admin_provider_pool_pure::admin_pool_key_account_quota_exhausted(key, provider_type)
-        }
-        _ => quota_snapshot
-            .and_then(|quota| quota.get("exhausted"))
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
-    }
-}
-
-fn provider_query_pool_catalog_key_context<H: ProviderHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
-    key: &StoredProviderCatalogKey,
-    provider_type: &str,
-) -> AiPoolCatalogKeyContext {
-    let status_snapshot = provider_key_status_snapshot_payload(key, provider_type);
-    let quota_snapshot = status_snapshot
-        .as_object()
-        .and_then(|snapshot| snapshot.get("quota"))
-        .and_then(Value::as_object);
-    let account_snapshot = status_snapshot
-        .as_object()
-        .and_then(|snapshot| snapshot.get("account"))
-        .and_then(Value::as_object);
-
-    let (health_score, _, _, _, _) = provider_key_health_summary(key);
-    let health_score = key
-        .health_by_format
-        .as_ref()
-        .and_then(Value::as_object)
-        .filter(|payload| !payload.is_empty())
-        .map(|_| health_score);
-    let latency_avg_ms = key
-        .success_count
-        .filter(|count| *count > 0)
-        .zip(key.total_response_time_ms)
-        .map(|(success_count, total_response_time_ms)| {
-            total_response_time_ms as f64 / f64::from(success_count)
-        })
-        .filter(|value| value.is_finite() && *value >= 0.0);
-
-    AiPoolCatalogKeyContext {
-        plan_tier: quota_snapshot
-            .and_then(|quota| quota.get("plan_type"))
-            .and_then(Value::as_str)
-            .and_then(|value| provider_query_normalize_pool_plan_type(value, provider_type))
-            .or_else(|| provider_query_derive_pool_oauth_plan_type(state, key, provider_type)),
-        quota_usage_ratio: quota_snapshot
-            .and_then(|quota| quota.get("usage_ratio"))
-            .and_then(provider_query_pool_json_f64)
-            .map(|value| value.clamp(0.0, 1.0)),
-        quota_reset_seconds: quota_snapshot
-            .and_then(|quota| quota.get("reset_seconds"))
-            .and_then(provider_query_pool_json_f64)
-            .filter(|value| *value >= 0.0),
-        account_blocked: account_snapshot
-            .and_then(|account| account.get("blocked"))
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-            || admin_provider_pool_pure::admin_pool_key_is_known_banned(key),
-        quota_exhausted: provider_query_pool_catalog_key_quota_exhausted(
-            key,
-            provider_type,
-            quota_snapshot,
-        ),
-        quota_hard_blocked: admin_provider_pool_pure::admin_pool_key_quota_hard_blocked(
-            key,
-            provider_type,
-        ),
-        health_score,
-        latency_avg_ms,
-        catalog_lru_score: Some(
-            key.last_used_at
-                .and_then(|value| u64::try_from(value.timestamp()).ok())
-                .unwrap_or(0) as f64,
-        ),
-    }
-}
-
-async fn provider_query_apply_pool_scheduler_to_test_candidates<H: ProviderHost + ?Sized>(
-    state: &AdminAppState<'_, H>,
-    provider: &StoredProviderCatalogProvider,
-    endpoint: &StoredProviderCatalogEndpoint,
-    requested_model: &str,
-    effective_model: &str,
-    keys: Vec<StoredProviderCatalogKey>,
-    pool_config: &AdminProviderPoolConfig,
-) -> Vec<ProviderQueryTestCandidate> {
-    let key_ids = keys.iter().map(|key| key.id.clone()).collect::<Vec<_>>();
-    let runtime = if key_ids.is_empty() {
-        AdminProviderPoolRuntimeState::default()
-    } else {
-        read_admin_provider_pool_runtime_state(
-            state.runtime(),
-            &provider.id,
-            &key_ids,
-            pool_config,
-            None,
-        )
-        .await
-    };
-    let mut runtime_by_provider = BTreeMap::new();
-    runtime_by_provider.insert(
-        provider.id.clone(),
-        provider_query_ai_pool_runtime_state(&runtime),
-    );
-    let reserve_minimum_quota = pool_config.reserve_minimum_quota;
-    let pool_config =
-        provider_query_ai_pool_scheduling_config(pool_config, provider.provider_type.as_str());
-    let inputs = keys
-        .into_iter()
-        .map(|key| {
-            let candidate = ProviderQueryTestCandidate {
-                endpoint: endpoint.clone(),
-                key: key.clone(),
-                effective_model: effective_model.to_string(),
-                scheduler_skip_reason: None,
-            };
-            let mut key_context =
-                provider_query_pool_catalog_key_context(state, &key, &provider.provider_type);
-            key_context.quota_exhausted |= reserve_minimum_quota
-                && admin_provider_pool_pure::admin_pool_key_minimum_quota_reached(
-                    &key,
-                    &provider.provider_type,
-                    Some(effective_model),
-                );
-            AiPoolCandidateInput {
-                facts: AiPoolCandidateFacts {
-                    provider_id: provider.id.clone(),
-                    endpoint_id: endpoint.id.clone(),
-                    model_id: requested_model.to_string(),
-                    selected_provider_model_name: effective_model.to_string(),
-                    provider_api_format: endpoint.api_format.clone(),
-                    key_id: key.id.clone(),
-                    key_internal_priority: key.internal_priority,
-                },
-                pool_config: Some(pool_config.clone()),
-                key_context,
-                candidate,
-            }
-        })
-        .collect::<Vec<_>>();
-
-    let outcome = run_ai_pool_scheduler(
-        inputs,
-        &runtime_by_provider,
-        provider_query_pool_sort_seed().as_str(),
-    );
-    let skipped = outcome.skipped_candidates.into_iter().map(|skipped| {
-        let mut candidate = skipped.candidate;
-        candidate.scheduler_skip_reason = Some(skipped.skip_reason.to_string());
-        candidate
-    });
-    let scheduled = outcome
-        .candidates
-        .into_iter()
-        .map(|scheduled| scheduled.candidate);
-
-    skipped.chain(scheduled).collect()
 }
 
 async fn provider_query_build_kiro_test_candidates<H: ProviderHost + ?Sized>(
@@ -1614,37 +1299,22 @@ async fn provider_query_build_kiro_test_candidates<H: ProviderHost + ?Sized>(
     });
 
     let scheduled_candidates = if selected_key_ids.is_none() {
-        if let Some(pool_config) =
-            admin_provider_pool_config_from_config_value(provider.config.as_ref())
-        {
-            provider_query_apply_pool_scheduler_to_test_candidates(
-                state,
-                provider,
-                &endpoint,
-                &requested_model,
-                &effective_model,
-                keys,
-                &pool_config,
+        keys.sort_by_key(|key| {
+            provider_query_test_key_sort_key(
+                provider.provider_type.as_str(),
+                key,
+                &endpoint.api_format,
+                now_unix_secs,
             )
-            .await
-        } else {
-            keys.sort_by_key(|key| {
-                provider_query_test_key_sort_key(
-                    provider.provider_type.as_str(),
-                    key,
-                    &endpoint.api_format,
-                    now_unix_secs,
-                )
-            });
-            keys.into_iter()
-                .map(|key| ProviderQueryTestCandidate {
-                    endpoint: endpoint.clone(),
-                    key,
-                    effective_model: effective_model.clone(),
-                    scheduler_skip_reason: None,
-                })
-                .collect::<Vec<_>>()
-        }
+        });
+        keys.into_iter()
+            .map(|key| ProviderQueryTestCandidate {
+                endpoint: endpoint.clone(),
+                key,
+                effective_model: effective_model.clone(),
+                scheduler_skip_reason: None,
+            })
+            .collect::<Vec<_>>()
     } else {
         keys.sort_by_key(|key| {
             provider_query_test_key_sort_key(

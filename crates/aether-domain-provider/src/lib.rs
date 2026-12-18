@@ -31,8 +31,6 @@ pub mod oauth;
 // endpoint it runs against. The `oauth` module docs say which calls cross and how.
 pub mod oauth_quota;
 pub mod ops;
-pub mod pool;
-mod pure;
 pub mod query;
 // The bodies the other families call, the three OAuth ephemeral stores and the family's
 // three dispatchers.
