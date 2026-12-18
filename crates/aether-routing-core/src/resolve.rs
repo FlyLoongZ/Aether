@@ -11,7 +11,6 @@
 //! disconnect flag after this function returns.
 
 use serde_json::Value;
-use std::collections::BTreeMap;
 
 use crate::{
     resolve_routing_policy, validate_routing_failover_rules, MutationPlan, RankingOverlay,
@@ -127,7 +126,6 @@ pub fn resolve_static_default_routing_policy(
         execution_policy: default_policy.execution_policy,
         ranking_overlay: RankingOverlay::default(),
         mutation_plan: MutationPlan::default(),
-        pool_policy_overrides: BTreeMap::new(),
         matched_rules: Vec::new(),
     }))
 }

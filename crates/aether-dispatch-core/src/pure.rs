@@ -1307,23 +1307,10 @@ pub fn parse_u64_value(value: &Value) -> Option<u64> {
 // ---------------------------------------------------------------------------
 
 pub const SCHEDULER_AFFINITY_EPOCH_REPORT_FIELD: &str = "scheduler_affinity_epoch";
-pub const ROUTING_POOL_POLICY_OVERRIDE_REPORT_FIELD: &str = "routing_pool_policy_override";
-pub const POOL_KEY_LEASE_KEY_REPORT_FIELD: &str = "pool_key_lease_key";
-pub const POOL_KEY_LEASE_OWNER_REPORT_FIELD: &str = "pool_key_lease_owner";
-pub const POOL_KEY_LEASE_TOKEN_REPORT_FIELD: &str = "pool_key_lease_token";
-pub const POOL_KEY_LEASE_FENCING_REPORT_FIELD: &str = "pool_key_lease_fencing_token";
-pub const POOL_KEY_LEASE_TTL_MS_REPORT_FIELD: &str = "pool_key_lease_ttl_ms";
-
-/// Pool-expanded keys encode `pool_key_index * STRIDE + retry_index` into the
-/// persisted `retry_index` so a pool group's keys stay ordered in one candidate
-/// slot. Same-key retries on a pool key are therefore bounded by the stride.
-pub const POOL_KEY_RETRY_INDEX_STRIDE: u32 = 100;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExecutionAttemptIdentity {
     pub candidate_index: u32,
     pub retry_index: u32,
-    pub pool_key_index: Option<u32>,
 }
 
 impl ExecutionAttemptIdentity {
@@ -1331,13 +1318,7 @@ impl ExecutionAttemptIdentity {
         Self {
             candidate_index,
             retry_index,
-            pool_key_index: None,
         }
-    }
-
-    pub const fn with_pool_key_index(mut self, pool_key_index: Option<u32>) -> Self {
-        self.pool_key_index = pool_key_index;
-        self
     }
 }
 
@@ -1350,9 +1331,6 @@ impl ExecutionAttemptIdentity {
 /// retry, `0` and `1` mean none. There is no upper bound, because attempts are derived one
 /// at a time after each failure and never materialized ahead of time.
 ///
-/// Inside a pool group only the first key (`pool_key_index == 0`) is sticky, and its
-/// retries stay below `POOL_KEY_RETRY_INDEX_STRIDE` so the encoded retry index never
-/// collides with the next pool key.
 pub fn next_same_key_retry_index(
     identity: ExecutionAttemptIdentity,
     sticky_key_attempts: Option<u32>,
@@ -1360,14 +1338,9 @@ pub fn next_same_key_retry_index(
     if identity.candidate_index != 0 {
         return None;
     }
-    let pool_limit = match identity.pool_key_index {
-        None => u32::MAX,
-        Some(0) => POOL_KEY_RETRY_INDEX_STRIDE,
-        Some(_) => return None,
-    };
     let budget = sticky_key_attempts.unwrap_or(aether_routing_core::DEFAULT_STICKY_KEY_ATTEMPTS);
     let attempts_so_far = identity.retry_index.checked_add(1)?;
-    if attempts_so_far >= budget || attempts_so_far >= pool_limit {
+    if attempts_so_far >= budget {
         return None;
     }
     Some(attempts_so_far)
@@ -1378,27 +1351,6 @@ pub fn next_same_key_retry_index(
 // ---------------------------------------------------------------------------
 
 const CODEX_WEBSOCKET_RATE_LIMITS_REPORT_CONTEXT_FIELD: &str = "codex_websocket_rate_limits";
-
-pub fn pool_distribution_mode_preset(preset: &str) -> bool {
-    matches!(preset, "cache_affinity" | "load_balance" | "single_account")
-}
-
-pub fn pool_oauth_reason_has_tag(reason: &str, tag: &str) -> bool {
-    reason
-        .lines()
-        .map(str::trim)
-        .any(|line| line.starts_with(tag))
-}
-
-pub fn pool_score_delta_for_status(status_code: u16) -> i32 {
-    match status_code {
-        401 | 403 => -2_000,
-        402 => -1_000,
-        429 => -500,
-        500..=599 => -300,
-        _ => -100,
-    }
-}
 
 pub fn error_body_indicates_quota_exhaustion(error_body: Option<&str>) -> bool {
     let body = error_body.unwrap_or_default().to_ascii_lowercase();
@@ -1489,17 +1441,6 @@ pub fn local_candidate_failure_should_apply_key_effects(
             .failure_scope,
         FailureScope::Credential
     )
-}
-
-pub fn local_candidate_failure_should_record_pool_error(
-    classification: LocalFailoverClassification,
-    status_code: u16,
-) -> bool {
-    if status_code == 400 {
-        return false;
-    }
-
-    local_candidate_failure_should_invalidate_affinity(classification, status_code)
 }
 
 pub fn upstream_metadata_namespace_value(

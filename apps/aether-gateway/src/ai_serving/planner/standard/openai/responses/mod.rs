@@ -17,47 +17,16 @@ use crate::{AiExecutionDecision, AppState, GatewayError};
 use aether_runtime_state::RuntimeLockLease;
 use std::collections::BTreeSet;
 
-/// Releases a scheduler pool-key lease if WebSocket planning is cancelled
-/// after candidate selection but before ownership reaches the turn lifecycle.
-struct ResponsesWebSocketPlanningLeaseGuard {
-    state: AppState,
-    lease: Option<RuntimeLockLease>,
-}
+struct ResponsesWebSocketPlanningLeaseGuard;
 
 impl ResponsesWebSocketPlanningLeaseGuard {
-    fn new(state: &AppState, lease: Option<&RuntimeLockLease>) -> Self {
-        Self {
-            state: state.clone(),
-            lease: lease.cloned(),
-        }
+    fn new(_state: &AppState, _lease: Option<&RuntimeLockLease>) -> Self {
+        Self
     }
 
-    async fn release(mut self) {
-        // Keep the lease armed across the await. If the owner task is aborted
-        // or reaches its hard deadline while the runtime backend is stalled,
-        // Drop can still hand cleanup to a detached owner.
-        if release_responses_websocket_planning_lease(&self.state, self.lease.as_ref()).await {
-            self.lease = None;
-        }
-    }
+    async fn release(self) {}
 
-    fn disarm(&mut self) {
-        self.lease = None;
-    }
-}
-
-impl Drop for ResponsesWebSocketPlanningLeaseGuard {
-    fn drop(&mut self) {
-        let Some(lease) = self.lease.take() else {
-            return;
-        };
-        let state = self.state.clone();
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                let _ = release_responses_websocket_planning_lease(&state, Some(&lease)).await;
-            });
-        }
-    }
+    fn disarm(&mut self) {}
 }
 
 mod decision;
@@ -500,10 +469,7 @@ pub(crate) async fn maybe_build_responses_websocket_decision(
         // `next_attempt` may return with a distributed pool-key lease. Arm a
         // guard before the first await so owner-task timeout/cancellation
         // cannot strand that lease until its server-side TTL expires.
-        let mut planning_lease = ResponsesWebSocketPlanningLeaseGuard::new(
-            state,
-            attempt.eligible.orchestration.pool_key_lease.as_ref(),
-        );
+        let mut planning_lease = ResponsesWebSocketPlanningLeaseGuard::new(state, None);
         if pinned_candidate.is_some_and(|pinned| !pinned.matches(&attempt.eligible.candidate)) {
             planning_lease.release().await;
             continue;
@@ -639,28 +605,4 @@ pub(crate) async fn maybe_build_responses_websocket_decision(
     }
 
     Ok(None)
-}
-
-async fn release_responses_websocket_planning_lease(
-    state: &AppState,
-    lease: Option<&RuntimeLockLease>,
-) -> bool {
-    let Some(lease) = lease else {
-        return true;
-    };
-    match crate::handlers::shared::provider_pool::release_admin_provider_pool_key_lease(
-        state.runtime_state.as_ref(),
-        lease,
-    )
-    .await
-    {
-        Ok(_) => true,
-        Err(error) => {
-            tracing::warn!(
-                error = ?error,
-                "gateway Responses WebSocket planner failed to release an unused pool key lease"
-            );
-            false
-        }
-    }
 }

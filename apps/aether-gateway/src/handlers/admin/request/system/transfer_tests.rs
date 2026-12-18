@@ -17,11 +17,9 @@ use aether_data_contracts::repository::provider_catalog::{
 };
 use aether_data_memory::global_models::InMemoryGlobalModelReadRepository;
 use aether_data_memory::provider_catalog::InMemoryProviderCatalogReadRepository;
-use aether_data_postgres::PostgresPoolMemberScoreRepository;
 use serde_json::json;
 
 use crate::AppState;
-use aether_contracts::ContractError;
 use aether_gateway_data::GatewayDataState;
 
 fn ts(secs: i64) -> chrono::DateTime<chrono::Utc> {
@@ -115,67 +113,4 @@ async fn system_transfer_model_queries_read_every_page() {
             .collect::<Vec<_>>(),
         vec!["provider-model-2", "provider-model-1", "provider-model-0"]
     );
-}
-
-#[tokio::test]
-async fn oauth_pool_score_persistence_failure_is_propagated() {
-    let mut provider = StoredProviderCatalogProvider::new(
-        "provider-1".to_string(),
-        "Provider One".to_string(),
-        None,
-        "codex".to_string(),
-    )
-    .expect("provider should build");
-    provider.config = Some(json!({"pool_advanced": {}}));
-    let key = StoredProviderCatalogKey::new(
-        "key-1".to_string(),
-        provider.id.clone(),
-        "OAuth Key".to_string(),
-        "oauth".to_string(),
-        None,
-        true,
-    )
-    .expect("key should build");
-    let provider_repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![provider],
-        Vec::new(),
-        vec![key.clone()],
-    ));
-    let no_writer_app = AppState::new()
-        .expect("app state should build")
-        .with_data_state_for_tests(
-            GatewayDataState::with_provider_catalog_repository_for_tests(Arc::clone(
-                &provider_repository,
-            )),
-        );
-    aether_admin_system_transfer::seed_imported_oauth_pool_score(
-        &no_writer_app,
-        "provider-1",
-        &key,
-        99,
-    )
-    .await
-    .expect("a disabled score writer remains an allowed no-op");
-
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(1)
-        .connect_lazy("postgres://localhost/aether")
-        .expect("postgres pool should build");
-    let score_repository = Arc::new(PostgresPoolMemberScoreRepository::new(pool.clone()));
-    pool.close().await;
-    let app = AppState::new()
-        .expect("app state should build")
-        .with_data_state_for_tests(
-            GatewayDataState::with_provider_catalog_repository_for_tests(provider_repository)
-                .with_pool_score_repository_for_tests(score_repository),
-        );
-
-    let error =
-        aether_admin_system_transfer::seed_imported_oauth_pool_score(&app, "provider-1", &key, 100)
-            .await
-            .expect_err("closed pool must fail OAuth score recovery");
-    let ContractError::Internal(message) = error else {
-        panic!("a closed pool is an internal failure");
-    };
-    assert!(message.contains("failed to recover OAuth pool score for key 'key-1'"));
 }

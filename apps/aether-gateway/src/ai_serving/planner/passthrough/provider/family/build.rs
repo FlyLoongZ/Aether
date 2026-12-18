@@ -161,11 +161,6 @@ pub(crate) async fn maybe_build_pinned_stream_local_same_format_provider_decisio
                     || payload.endpoint_id.as_deref() != Some(endpoint_id)
                     || payload.key_id.as_deref() != Some(key_id)
             }) {
-                crate::orchestration::release_pool_key_lease_from_report_context(
-                    state,
-                    payload.report_context.as_ref(),
-                )
-                .await;
                 continue;
             }
             return Ok(Some(payload));

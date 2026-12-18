@@ -6,12 +6,11 @@
 //! narrowing `GatewayError` to `ContractError` at the edge. Everything the rest of the
 //! app addresses as `crate::handlers::shared::…` is re-exported below.
 //!
-//! `provider_pool`, `usage_stats` and `proxy_execution_path` stay because they re-export
-//! the admin provider pool modules and `aether-domain-values`, and read the
-//! `x-aether-execution-path` vocabulary from `crate::constants`. The admin audit attach
-//! and the `GatewayError`-shaped `decrypt_or_migrate_*` wrappers stay for their callers.
+//! `usage_stats` and `proxy_execution_path` stay because they re-export
+//! `aether-domain-values` and read the `x-aether-execution-path` vocabulary from
+//! `crate::constants`. The admin audit attach and the `GatewayError`-shaped
+//! `decrypt_or_migrate_*` wrappers stay for their callers.
 
-pub(crate) mod provider_pool;
 mod proxy_execution_path;
 mod usage_stats;
 
@@ -25,7 +24,6 @@ pub(crate) use aether_gateway_handler_support::admin_proxy::{
     build_admin_proxy_auth_required_response, build_admin_route_not_found_response,
     build_unhandled_admin_proxy_response,
 };
-pub(crate) use aether_gateway_handler_support::catalog::provider_key_health_summary;
 pub(crate) use aether_gateway_handler_support::normalize::{ip_rules_allow, json_ip_rules_allow};
 pub(crate) use aether_gateway_handler_support::request_utils::{
     local_proxy_route_requires_buffered_body, query_param_value, security_log_url_origin,

@@ -20,8 +20,8 @@ use crate::ai_serving::planner::materialization_policy::{
 };
 use crate::ai_serving::planner::spec_metadata::local_same_format_provider_spec_metadata;
 use crate::ai_serving::{
-    ai_local_execution_contract_for_formats, extract_pool_sticky_session_token,
-    resolve_local_decision_execution_runtime_auth_context, GatewayControlDecision, PlannerAppState,
+    ai_local_execution_contract_for_formats, resolve_local_decision_execution_runtime_auth_context,
+    GatewayControlDecision, PlannerAppState,
 };
 use crate::client_session_affinity::client_session_affinity_from_api_request;
 use crate::clock::current_unix_secs;
@@ -108,12 +108,11 @@ pub(crate) async fn build_local_same_format_provider_candidate_attempt_source<'a
     state: &'a AppState,
     trace_id: &str,
     input: &LocalSameFormatProviderDecisionInput,
-    body_json: &serde_json::Value,
+    _body_json: &serde_json::Value,
     spec: LocalSameFormatProviderSpec,
 ) -> Result<(LocalExecutionCandidateAttemptSource<'a>, usize), GatewayError> {
     let spec_metadata = local_same_format_provider_spec_metadata(spec);
     let planner_state = PlannerAppState::new(state);
-    let sticky_session_token = extract_pool_sticky_session_token(body_json);
     let persistence_policy = build_local_candidate_persistence_policy(
         &input.auth_context,
         input.required_capabilities.as_ref(),
@@ -152,7 +151,7 @@ pub(crate) async fn build_local_same_format_provider_candidate_attempt_source<'a
         input.client_session_affinity.as_ref(),
         input.required_capabilities.as_ref(),
         input.routing_policy.as_ref(),
-        sticky_session_token.as_deref(),
+        None,
         input.request_auth_channel.as_deref(),
         persistence_policy,
         candidates,

@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
@@ -8,9 +6,7 @@ use crate::actions::{
     RoutingAction, RoutingRulePhase, RoutingSchedulingMode, RoutingSetPriorityMode,
 };
 use crate::conditions::RoutingConditionContext;
-use crate::model::{
-    RoutingExecutionPolicy, RoutingGroupConfig, RoutingModelPolicy, RoutingPoolPolicyOverride,
-};
+use crate::model::{RoutingExecutionPolicy, RoutingGroupConfig, RoutingModelPolicy};
 use crate::mutations::{validate_header_patch, validate_json_patch_operations, MutationPlan};
 use crate::ranking::RankingOverlay;
 use crate::validation::validate_routing_group_config;
@@ -72,8 +68,6 @@ pub struct ResolvedRoutingPolicy {
     pub ranking_overlay: RankingOverlay,
     pub mutation_plan: MutationPlan,
     #[serde(default)]
-    pub pool_policy_overrides: BTreeMap<String, RoutingPoolPolicyOverride>,
-    #[serde(default)]
     pub matched_rules: Vec<MatchedRoutingRule>,
 }
 
@@ -103,7 +97,6 @@ pub fn resolve_routing_policy(
             ..RankingOverlay::default()
         },
         mutation_plan: MutationPlan::default(),
-        pool_policy_overrides: BTreeMap::new(),
         matched_rules: Vec::new(),
     };
 
@@ -187,15 +180,6 @@ fn apply_model_policy(policy: &mut ResolvedRoutingPolicy, model_policy: &Routing
                 .insert_key_priority_override_for_format(api_format, key_id.clone(), *priority);
         }
     }
-    policy.ranking_overlay.pool_priority_overrides.extend(
-        model_policy
-            .pool_priority_overrides
-            .iter()
-            .map(|(key, value)| (key.clone(), *value)),
-    );
-    policy
-        .pool_policy_overrides
-        .extend(model_policy.pool_policy_overrides.clone());
 }
 
 fn apply_action(
@@ -390,8 +374,7 @@ mod tests {
                 "model": "*",
                 "provider_priority_overrides": { "provider-a": 7 },
                 "key_priority_overrides": { "key-a": 2 },
-                "key_priority_overrides_by_format": { "openai:chat": { "key-a": 3 } },
-                "pool_priority_overrides": { "provider-pool": 4 }
+                "key_priority_overrides_by_format": { "openai:chat": { "key-a": 3 } }
             }],
             "rules": [{
                 "id": "legacy-key-client", "phase": "client_request",
@@ -449,10 +432,6 @@ mod tests {
                 7
             );
             assert_eq!(policy.ranking_overlay.key_priority_overrides["key-a"], 2);
-            assert_eq!(
-                policy.ranking_overlay.pool_priority_overrides["provider-pool"],
-                4
-            );
             assert_eq!(
                 policy
                     .ranking_overlay
@@ -769,7 +748,6 @@ mod tests {
                 model: "gpt-5".to_string(),
                 allowed_providers: vec!["provider-a".to_string()],
                 provider_priority_overrides: BTreeMap::from([("provider-a".to_string(), 0)]),
-                pool_priority_overrides: BTreeMap::from([("provider-a".to_string(), 3)]),
                 ..RoutingModelPolicy::default()
             }],
             rules: vec![RoutingRule {
@@ -817,13 +795,6 @@ mod tests {
                 .provider_priority_overrides
                 .get("provider-a"),
             Some(&0)
-        );
-        assert_eq!(
-            policy
-                .ranking_overlay
-                .pool_priority_overrides
-                .get("provider-a"),
-            Some(&3)
         );
         assert_eq!(policy.matched_rules.len(), 1);
         assert_eq!(policy.mutation_plan.body_patch.len(), 1);

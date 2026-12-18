@@ -16,8 +16,7 @@ use crate::ai_serving::planner::materialization_policy::{
 };
 use crate::ai_serving::planner::CandidateFailureDiagnostic;
 use crate::ai_serving::{
-    ai_local_execution_contract_for_formats, extract_pool_sticky_session_token,
-    ExecutionRuntimeAuthContext, PlannerAppState,
+    ai_local_execution_contract_for_formats, ExecutionRuntimeAuthContext, PlannerAppState,
 };
 use crate::AppState;
 
@@ -116,11 +115,10 @@ pub(crate) async fn build_lazy_local_openai_chat_candidate_attempt_source<'a>(
     state: &'a AppState,
     trace_id: &str,
     input: &LocalOpenAiChatDecisionInput,
-    body_json: &serde_json::Value,
+    _body_json: &serde_json::Value,
     require_streaming: bool,
 ) -> (LocalOpenAiChatCandidateAttemptSource<'a>, usize) {
     let planner_state = PlannerAppState::new(state);
-    let sticky_session_token = extract_pool_sticky_session_token(body_json);
     let auth_context: &ExecutionRuntimeAuthContext = &input.auth_context;
     let persistence_policy = build_local_candidate_persistence_policy(
         auth_context,
@@ -139,7 +137,7 @@ pub(crate) async fn build_lazy_local_openai_chat_candidate_attempt_source<'a>(
         input.client_session_affinity.as_ref(),
         input.required_capabilities.as_ref(),
         input.routing_policy.as_ref(),
-        sticky_session_token.as_deref(),
+        None,
         input.request_auth_channel.as_deref(),
         persistence_policy,
         false,

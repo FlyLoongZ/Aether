@@ -98,7 +98,6 @@ use crate::orchestration::{
     LocalAdaptiveRateLimitEffect, LocalAdaptiveSuccessEffect, LocalAttemptFailureEffect,
     LocalExecutionEffect, LocalExecutionEffectContext, LocalHealthFailureEffect,
     LocalHealthSuccessEffect, LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect,
-    LocalPoolErrorEffect,
 };
 use crate::provider_pool_demand::{
     acquire_provider_pool_execution_guard, ProviderPoolInFlightAdmission, ProviderPoolInFlightGuard,
@@ -2432,17 +2431,6 @@ impl DirectPassthroughFinalizerCore {
                 LocalExecutionEffect::AdaptiveSuccess(LocalAdaptiveSuccessEffect),
             )
             .await;
-            apply_local_execution_effect(
-                &state,
-                LocalExecutionEffectContext {
-                    plan: &plan,
-                    report_context: usage_payload.report_context.as_ref(),
-                },
-                LocalExecutionEffect::PoolSuccessStream {
-                    payload: &usage_payload,
-                },
-            )
-            .await;
         }
         record_stream_terminal_usage(
             &state,
@@ -4494,20 +4482,6 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
             LocalExecutionEffect::OauthInvalidation(LocalOAuthInvalidationEffect {
                 status_code,
                 response_text: error_response_text.as_deref(),
-            }),
-        )
-        .await;
-        apply_local_execution_effect(
-            state,
-            LocalExecutionEffectContext {
-                plan: &plan,
-                report_context: report_context.as_ref(),
-            },
-            LocalExecutionEffect::PoolError(LocalPoolErrorEffect {
-                status_code,
-                classification: failover_analysis.classification,
-                headers: &headers,
-                error_body: error_response_text.as_deref(),
             }),
         )
         .await;
@@ -6647,17 +6621,6 @@ async fn execute_stream_from_frame_stream_with_retry_scope(
                     report_context: usage_payload.report_context.as_ref(),
                 },
                 LocalExecutionEffect::AdaptiveSuccess(LocalAdaptiveSuccessEffect),
-            )
-            .await;
-            apply_local_execution_effect(
-                &state_for_report,
-                LocalExecutionEffectContext {
-                    plan: &plan_for_report,
-                    report_context: usage_payload.report_context.as_ref(),
-                },
-                LocalExecutionEffect::PoolSuccessStream {
-                    payload: &usage_payload,
-                },
             )
             .await;
         }

@@ -26,7 +26,7 @@ use crate::orchestration::{
     apply_local_execution_effect, resolve_local_failover_analysis_for_attempt,
     resolve_local_transport_failover_analysis_for_attempt, LocalAdaptiveRateLimitEffect,
     LocalAttemptFailureEffect, LocalExecutionEffect, LocalExecutionEffectContext,
-    LocalHealthFailureEffect, LocalOAuthInvalidationEffect, LocalPoolErrorEffect,
+    LocalHealthFailureEffect, LocalOAuthInvalidationEffect,
 };
 use crate::request_candidate_runtime::record_report_request_candidate_status;
 use crate::{AppState, GatewayError};
@@ -137,17 +137,6 @@ async fn record_stream_sync_failure(
         error_body.as_deref(),
     )
     .await;
-    if matches!(error_type, "first_byte_timeout" | "read_timeout") {
-        apply_local_execution_effect(
-            state,
-            LocalExecutionEffectContext {
-                plan,
-                report_context,
-            },
-            LocalExecutionEffect::PoolStreamTimeout,
-        )
-        .await;
-    }
     apply_local_execution_effect(
         state,
         LocalExecutionEffectContext {
@@ -194,20 +183,6 @@ async fn record_stream_sync_failure(
         LocalExecutionEffect::OauthInvalidation(LocalOAuthInvalidationEffect {
             status_code: payload.status_code,
             response_text: error_body.as_deref(),
-        }),
-    )
-    .await;
-    apply_local_execution_effect(
-        state,
-        LocalExecutionEffectContext {
-            plan,
-            report_context,
-        },
-        LocalExecutionEffect::PoolError(LocalPoolErrorEffect {
-            status_code: payload.status_code,
-            classification: failure_analysis.classification,
-            headers: &payload.provider_headers,
-            error_body: error_body.as_deref(),
         }),
     )
     .await;
@@ -532,17 +507,6 @@ async fn handle_prefetch_transport_stream_failure(
 ) -> Result<Option<Response<Body>>, GatewayError> {
     let error_type = stream_failure_body_field(&payload, "type").unwrap_or("internal");
     let error_message = stream_failure_body_field(&payload, "message").unwrap_or_default();
-    if matches!(error_type, "first_byte_timeout" | "read_timeout") {
-        apply_local_execution_effect(
-            state,
-            LocalExecutionEffectContext {
-                plan,
-                report_context: payload.report_context.as_ref(),
-            },
-            LocalExecutionEffect::PoolStreamTimeout,
-        )
-        .await;
-    }
 
     let analysis = resolve_local_transport_failover_analysis_for_attempt(
         state,

@@ -30,7 +30,7 @@ use super::audit::{
     LIVE_CALL_CANDIDATE_UNAVAILABLE_MESSAGE,
 };
 use super::live_usage_accounting_is_safe;
-use super::planner::{live_call_url, plan_live_candidate, LiveAuthMode, LivePoolLeaseGuard};
+use super::planner::{live_call_url, plan_live_candidate, LiveAuthMode, LiveLeaseGuard};
 use super::registry::{LiveCallBinding, LiveCallRegistry};
 use aether_gateway_ws_protocol::live::{
     build_live_multipart, extract_call_id_from_location, parse_live_multipart, validate_model,
@@ -243,7 +243,7 @@ async fn handle_live_http(
             "candidate_unavailable",
         );
     };
-    let lease = LivePoolLeaseGuard::new(state, &candidate);
+    let lease = LiveLeaseGuard::new(state, &candidate);
     let provider_outbound_context = candidate
         .execution
         .provider_type
@@ -405,7 +405,7 @@ async fn handle_live_http(
     // attachment proves that media is still alive. Holding either guard for a guessed lifetime
     // would leak capacity or release it early without an authoritative upstream close signal.
     admission.release().await;
-    let pool_lease_healthy = lease.is_healthy();
+    let lease_healthy = lease.is_healthy();
     lease.release().await;
     let result = match result {
         Ok(result) => result,
@@ -454,20 +454,14 @@ async fn handle_live_http(
         call_audit.fail(response.status(), "upstream_rejected");
         return Ok(Some(response));
     }
-    if !pool_lease_healthy {
-        warn_live_call_orphaned(
-            request_context,
-            &attempt.plan,
-            &result,
-            "pool_lease_lost",
-            None,
-        );
+    if !lease_healthy {
+        warn_live_call_orphaned(request_context, &attempt.plan, &result, "lease_lost", None);
         return audited_local_live_error(
             &mut call_audit,
             request_context,
             StatusCode::SERVICE_UNAVAILABLE,
             "Codex Live provider lease expired during call creation",
-            "pool_lease_lost",
+            "lease_lost",
         );
     }
     let response_body = match execution_result_body(&result) {

@@ -125,7 +125,6 @@ pub(super) async fn maybe_build_local_standard_decision_payload_for_candidate(
                 client_api_format: spec_metadata.api_format,
                 mapped_model: Some(&resolved.mapped_model),
                 candidate_group_id: eligible.orchestration.candidate_group_id.as_deref(),
-                pool_key_lease: eligible.orchestration.pool_key_lease.as_ref(),
                 ranking: eligible.ranking.as_ref(),
                 upstream_url: Some(&resolved.upstream_url),
                 header_rules: resolved.transport.endpoint.header_rules.as_ref(),
@@ -320,9 +319,7 @@ mod tests {
 
     use super::maybe_build_local_standard_decision_payload_for_candidate;
     use crate::ai_serving::planner::candidate_materialization::LocalExecutionCandidateAttempt;
-    use crate::ai_serving::planner::candidate_resolution::{
-        EligibleLocalExecutionCandidate, LocalExecutionCandidateKind,
-    };
+    use crate::ai_serving::planner::candidate_resolution::EligibleLocalExecutionCandidate;
     use crate::ai_serving::planner::decision_input::LocalRequestedModelDecisionInput;
     use crate::ai_serving::{
         ExecutionRuntimeAuthContext, GatewayAuthApiKeySnapshot, LocalStandardSpec,
@@ -497,7 +494,6 @@ mod tests {
     ) -> LocalExecutionCandidateAttempt {
         LocalExecutionCandidateAttempt {
             eligible: EligibleLocalExecutionCandidate {
-                kind: LocalExecutionCandidateKind::SingleKey,
                 candidate: sample_candidate(api_format, endpoint_id),
                 transport: Arc::new(sample_transport(api_format, endpoint_id)),
                 provider_api_format: api_format.to_string(),

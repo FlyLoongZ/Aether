@@ -20,9 +20,8 @@ use crate::ai_serving::planner::materialization_policy::{
     build_local_candidate_persistence_policy, LocalCandidatePersistencePolicyKind,
 };
 use crate::ai_serving::{
-    extract_pool_sticky_session_token, resolve_local_decision_execution_runtime_auth_context,
-    CandidateFailureDiagnostic, ExecutionRuntimeAuthContext, GatewayControlDecision,
-    PlannerAppState,
+    resolve_local_decision_execution_runtime_auth_context, CandidateFailureDiagnostic,
+    ExecutionRuntimeAuthContext, GatewayControlDecision, PlannerAppState,
 };
 use crate::client_session_affinity::client_session_affinity_from_parts;
 use crate::clock::current_unix_secs;
@@ -107,7 +106,7 @@ pub(super) async fn build_local_openai_image_candidate_attempt_source<'a>(
     state: &'a AppState,
     trace_id: &str,
     input: &LocalOpenAiImageDecisionInput,
-    body_json: &serde_json::Value,
+    _body_json: &serde_json::Value,
     api_format: &str,
     decision_kind: &str,
 ) -> Result<Option<(LocalOpenAiImageCandidateAttemptSource<'a>, usize)>, GatewayError> {
@@ -167,8 +166,6 @@ pub(super) async fn build_local_openai_image_candidate_attempt_source<'a>(
             }
         }
     }
-
-    let sticky_session_token = extract_pool_sticky_session_token(body_json);
     let persistence_policy = build_local_candidate_persistence_policy(
         &input.auth_context,
         input.required_capabilities.as_ref(),
@@ -184,7 +181,7 @@ pub(super) async fn build_local_openai_image_candidate_attempt_source<'a>(
         input.client_session_affinity.as_ref(),
         input.required_capabilities.as_ref(),
         input.routing_policy.as_ref(),
-        sticky_session_token.as_deref(),
+        None,
         input.request_auth_channel.as_deref(),
         persistence_policy,
         candidates,

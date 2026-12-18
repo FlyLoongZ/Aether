@@ -9,14 +9,11 @@
 use std::sync::Arc;
 
 use aether_provider_transport::GatewayProviderTransportSnapshot;
-use aether_runtime_state::RuntimeLockLease;
 use aether_scheduler_core::{SchedulerMinimalCandidateSelectionCandidate, SchedulerRankingOutcome};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LocalExecutionCandidateMetadata {
     pub candidate_group_id: Option<String>,
-    pub pool_key_index: Option<u32>,
-    pub pool_key_lease: Option<RuntimeLockLease>,
     pub scheduler_affinity_epoch: Option<u64>,
     /// Routing-policy `sticky_key_attempts` in effect for this request. `None`
     /// means the policy default applies.
@@ -33,7 +30,6 @@ impl aether_cache::CacheWeight for LocalExecutionCandidateMetadata {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EligibleLocalExecutionCandidate {
-    pub kind: LocalExecutionCandidateKind,
     pub candidate: SchedulerMinimalCandidateSelectionCandidate,
     pub transport: Arc<GatewayProviderTransportSnapshot>,
     pub provider_api_format: String,
@@ -73,13 +69,6 @@ impl aether_cache::CacheWeight for SkippedLocalExecutionCandidate {
                     .map_or(0, aether_cache::CacheWeight::cache_weight),
         )
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum LocalExecutionCandidateKind {
-    #[default]
-    SingleKey,
-    PoolGroup,
 }
 
 #[derive(Debug, Clone, PartialEq)]

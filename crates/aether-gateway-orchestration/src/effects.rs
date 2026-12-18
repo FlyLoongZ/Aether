@@ -5,23 +5,18 @@ use std::sync::{Arc, LazyLock, Mutex as StdMutex, Weak};
 use std::time::Duration;
 
 use aether_cache::Gate;
-use aether_contracts::{ExecutionPlan, ExecutionTelemetry};
-use aether_data_contracts::repository::pool_scores::{
-    PoolMemberHardState, PoolMemberIdentity, PoolMemberScheduleFeedback,
-};
+use aether_contracts::ExecutionPlan;
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyAdaptiveState, ProviderCatalogKeyAdaptiveStateUpdate,
     ProviderCatalogKeyHealthStateUpdate,
 };
 use aether_dispatch_core::pure::{
-    adaptive_status_snapshot_patch, bearer_access_token, error_body_indicates_quota_exhaustion,
+    adaptive_status_snapshot_patch, bearer_access_token,
     local_candidate_failure_should_apply_key_effects,
-    local_candidate_failure_should_invalidate_affinity_for_provider,
-    local_candidate_failure_should_record_pool_error, pool_score_delta_for_status,
-    report_context_string_field, report_context_u64_field,
+    local_candidate_failure_should_invalidate_affinity_for_provider, report_context_string_field,
+    report_context_u64_field,
 };
 use aether_domain_values::provider::quota as admin_provider_quota_pure;
-use aether_routing_core::RoutingPoolPolicyOverride;
 use aether_scheduler_core::{
     build_scheduler_affinity_cache_key_for_api_key_id_with_client_session_and_scope,
     client_session_affinity_from_api_request, client_session_affinity_from_report_context_value,
@@ -30,30 +25,16 @@ use aether_scheduler_core::{
     SchedulerAffinityTarget, CLIENT_SESSION_AFFINITY_REPORT_CONTEXT_FIELD,
     SCHEDULER_AFFINITY_POLICY_REPORT_FIELD, SCHEDULER_AFFINITY_TTL,
 };
-use aether_usage_runtime::{
-    build_stream_terminal_usage_outcome, build_sync_terminal_usage_outcome,
-    GatewayStreamReportRequest, GatewaySyncReportRequest, TerminalUsageOutcome,
-};
+use aether_usage_runtime::GatewayStreamReportRequest;
 use serde_json::Value;
 use tokio::sync::Mutex as TokioMutex;
 use tracing::warn;
 
-use aether_ai_serving::extract_ai_pool_sticky_session_token as extract_pool_sticky_session_token;
 use aether_contracts::unix_time::current_unix_secs;
-use aether_domain_provider::pool::config::admin_provider_pool_config_from_config_value;
-use aether_domain_provider::pool::runtime::{
-    admin_provider_pool_key_terminal_error_reason, record_admin_provider_pool_error,
-    record_admin_provider_pool_stream_timeout, record_admin_provider_pool_success,
-    release_admin_provider_pool_key_lease,
-};
-use aether_provider_pool::config::{AdminProviderPoolConfig, AdminProviderPoolSchedulingPreset};
 use chrono::{DateTime, Utc};
 
 use crate::adaptive::{project_local_adaptive_rate_limit, project_local_adaptive_success};
-use crate::attempt::{
-    local_execution_candidate_metadata_from_report_context,
-    ROUTING_POOL_POLICY_OVERRIDE_REPORT_FIELD,
-};
+use crate::attempt::local_execution_candidate_metadata_from_report_context;
 use crate::classifier::local_failover_error_message;
 use crate::health::{
     project_local_failure_health, project_local_key_circuit_closed,
@@ -70,19 +51,13 @@ fn instant_from_unix_secs(unix_secs: u64) -> Option<DateTime<Utc>> {
         .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
 }
 
-const POOL_SCORE_SUCCESS_FEEDBACK_MIN_INTERVAL_ENV: &str =
-    "AETHER_GATEWAY_POOL_SCORE_SUCCESS_FEEDBACK_MIN_INTERVAL_SECS";
-const POOL_SCORE_FAILURE_FEEDBACK_MIN_INTERVAL_ENV: &str =
-    "AETHER_GATEWAY_POOL_SCORE_FAILURE_FEEDBACK_MIN_INTERVAL_SECS";
 const HEALTH_SUCCESS_PERSIST_MIN_INTERVAL_ENV: &str =
     "AETHER_GATEWAY_PROVIDER_KEY_HEALTH_SUCCESS_PERSIST_MIN_INTERVAL_SECS";
 const ADAPTIVE_SUCCESS_PERSIST_MIN_INTERVAL_ENV: &str =
     "AETHER_GATEWAY_PROVIDER_KEY_ADAPTIVE_SUCCESS_PERSIST_MIN_INTERVAL_SECS";
-const DEFAULT_POOL_SCORE_SUCCESS_FEEDBACK_MIN_INTERVAL_SECS: u64 = 5;
-const DEFAULT_POOL_SCORE_FAILURE_FEEDBACK_MIN_INTERVAL_SECS: u64 = 1;
 const DEFAULT_HEALTH_SUCCESS_PERSIST_MIN_INTERVAL_SECS: u64 = 5;
 const DEFAULT_ADAPTIVE_SUCCESS_PERSIST_MIN_INTERVAL_SECS: u64 = 5;
-const MAX_POOL_SCORE_FEEDBACK_MIN_INTERVAL_SECS: u64 = 300;
+const MAX_FEEDBACK_MIN_INTERVAL_SECS: u64 = 300;
 const PROVIDER_KEY_EFFECT_LOCK_PRUNE_THRESHOLD: usize = 8_192;
 // Same-process writers are serialized by the per-key lock. Keep remote-writer
 // retries bounded so request/report completion cannot accumulate a long DB tail.
@@ -179,32 +154,28 @@ impl ProviderKeyEffectLockPool {
     }
 }
 
-pub static POOL_SCORE_FEEDBACK_GATE: LazyLock<Gate<String>> = LazyLock::new(Gate::new);
 static HEALTH_SUCCESS_PERSIST_GATE: LazyLock<Gate<String>> = LazyLock::new(Gate::new);
 static ADAPTIVE_SUCCESS_PERSIST_GATE: LazyLock<Gate<String, u64>> = LazyLock::new(Gate::new);
 static ADAPTIVE_SUCCESS_PERSIST_GATE_NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
+fn feedback_interval_from_env(key: &str, default_secs: u64) -> Duration {
+    std::env::var(key)
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .map(|secs| secs.min(MAX_FEEDBACK_MIN_INTERVAL_SECS))
+        .map(Duration::from_secs)
+        .unwrap_or_else(|| Duration::from_secs(default_secs))
+}
+
 static PROVIDER_KEY_EFFECT_LOCKS: LazyLock<ProviderKeyEffectLockPool> =
     LazyLock::new(ProviderKeyEffectLockPool::default);
-static POOL_SCORE_SUCCESS_FEEDBACK_MIN_INTERVAL: LazyLock<Duration> = LazyLock::new(|| {
-    pool_score_feedback_interval_from_env(
-        POOL_SCORE_SUCCESS_FEEDBACK_MIN_INTERVAL_ENV,
-        DEFAULT_POOL_SCORE_SUCCESS_FEEDBACK_MIN_INTERVAL_SECS,
-    )
-});
-static POOL_SCORE_FAILURE_FEEDBACK_MIN_INTERVAL: LazyLock<Duration> = LazyLock::new(|| {
-    pool_score_feedback_interval_from_env(
-        POOL_SCORE_FAILURE_FEEDBACK_MIN_INTERVAL_ENV,
-        DEFAULT_POOL_SCORE_FAILURE_FEEDBACK_MIN_INTERVAL_SECS,
-    )
-});
 static HEALTH_SUCCESS_PERSIST_MIN_INTERVAL: LazyLock<Duration> = LazyLock::new(|| {
-    pool_score_feedback_interval_from_env(
+    feedback_interval_from_env(
         HEALTH_SUCCESS_PERSIST_MIN_INTERVAL_ENV,
         DEFAULT_HEALTH_SUCCESS_PERSIST_MIN_INTERVAL_SECS,
     )
 });
 static ADAPTIVE_SUCCESS_PERSIST_MIN_INTERVAL: LazyLock<Duration> = LazyLock::new(|| {
-    pool_score_feedback_interval_from_env(
+    feedback_interval_from_env(
         ADAPTIVE_SUCCESS_PERSIST_MIN_INTERVAL_ENV,
         DEFAULT_ADAPTIVE_SUCCESS_PERSIST_MIN_INTERVAL_SECS,
     )
@@ -214,7 +185,7 @@ pub use aether_gateway_execution::local_effects::{
     LocalAdaptiveRateLimitEffect, LocalAdaptiveSuccessEffect, LocalAttemptFailureEffect,
     LocalExecutionEffect, LocalExecutionEffectContext, LocalHealthFailureEffect,
     LocalHealthSuccessEffect, LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect,
-    LocalPoolErrorEffect, LocalStreamFailureEffect,
+    LocalStreamFailureEffect,
 };
 
 struct OwnedLocalOAuthSuccessEffect {
@@ -290,12 +261,6 @@ pub fn spawn_local_oauth_success_effect<H>(
 /// normal stream failure gets them from the HTTP response. Keeping this type at
 /// the orchestration boundary prevents each transport from rebuilding the
 /// health, adaptive, OAuth, and pool effect sequence independently.
-/// What the pool writes need from one candidate's transport.
-pub struct PoolFeedbackContext {
-    pub pool_config: AdminProviderPoolConfig,
-    pub sticky_session_token: Option<String>,
-}
-
 #[derive(Debug, Clone)]
 enum LocalExecutionAuthConfigFence {
     Unfenced,
@@ -340,22 +305,6 @@ pub async fn apply_local_execution_effect<H: OrchestrationHost>(
         LocalExecutionEffect::OauthSuccess(effect) => {
             record_oauth_success_effect(state, context, effect).await;
         }
-        LocalExecutionEffect::PoolSuccessSync { payload } => {
-            record_sync_pool_success_effect(state, context, payload).await;
-            release_local_pool_key_lease(state, context).await;
-        }
-        LocalExecutionEffect::PoolSuccessStream { payload } => {
-            record_stream_pool_success_effect(state, context, payload).await;
-            release_local_pool_key_lease(state, context).await;
-        }
-        LocalExecutionEffect::PoolError(effect) => {
-            record_pool_error_effect(state, context, effect).await;
-            release_local_pool_key_lease(state, context).await;
-        }
-        LocalExecutionEffect::PoolStreamTimeout => {
-            record_pool_stream_timeout_effect(state, context).await;
-            release_local_pool_key_lease(state, context).await;
-        }
     }
 }
 
@@ -366,7 +315,7 @@ pub async fn apply_local_execution_effect<H: OrchestrationHost>(
 pub async fn apply_local_stream_success_effects<H: OrchestrationHost>(
     state: &H,
     context: LocalExecutionEffectContext<'_>,
-    payload: &GatewayStreamReportRequest,
+    _payload: &GatewayStreamReportRequest,
 ) {
     apply_local_execution_effect(
         state,
@@ -378,12 +327,6 @@ pub async fn apply_local_stream_success_effects<H: OrchestrationHost>(
         state,
         context,
         LocalExecutionEffect::AdaptiveSuccess(LocalAdaptiveSuccessEffect),
-    )
-    .await;
-    apply_local_execution_effect(
-        state,
-        context,
-        LocalExecutionEffect::PoolSuccessStream { payload },
     )
     .await;
 }
@@ -406,9 +349,6 @@ pub async fn apply_local_stream_failure_effects<H: OrchestrationHost>(
     )
     .await;
 
-    if effect.stream_timeout {
-        apply_local_execution_effect(state, context, LocalExecutionEffect::PoolStreamTimeout).await;
-    }
     apply_local_execution_effect(
         state,
         context,
@@ -446,58 +386,13 @@ pub async fn apply_local_stream_failure_effects<H: OrchestrationHost>(
         }),
     )
     .await;
-    apply_local_execution_effect(
-        state,
-        context,
-        LocalExecutionEffect::PoolError(LocalPoolErrorEffect {
-            status_code: effect.status_code,
-            classification: analysis.classification,
-            headers: effect.headers,
-            error_body: effect.response_text,
-        }),
-    )
-    .await;
 
     analysis
-}
-
-pub async fn release_local_pool_key_lease<H: OrchestrationHost>(
-    state: &H,
-    context: LocalExecutionEffectContext<'_>,
-) {
-    let metadata = local_execution_candidate_metadata_from_report_context(context.report_context);
-    let Some(lease) = metadata.pool_key_lease else {
-        return;
-    };
-    release_pool_key_lease(state, &lease).await;
 }
 
 /// Releases a lease carried by a planned-but-not-started report context. This
 /// path has no execution plan yet, so it intentionally omits candidate health
 /// logging and only performs the distributed lock cleanup.
-pub async fn release_pool_key_lease_from_report_context<H: OrchestrationHost>(
-    state: &H,
-    report_context: Option<&Value>,
-) {
-    let metadata = local_execution_candidate_metadata_from_report_context(report_context);
-    let Some(lease) = metadata.pool_key_lease else {
-        return;
-    };
-    release_pool_key_lease(state, &lease).await;
-}
-
-async fn release_pool_key_lease<H: OrchestrationHost>(
-    state: &H,
-    lease: &aether_runtime_state::RuntimeLockLease,
-) {
-    if let Err(err) = release_admin_provider_pool_key_lease(state.runtime(), lease).await {
-        warn!(
-            error = ?err,
-            "gateway orchestration effects: failed to release a planned pool key lease"
-        );
-    }
-}
-
 fn local_scheduler_affinity_cache_key(report_context: Option<&Value>) -> Option<String> {
     let client_session_affinity = local_client_session_affinity(report_context);
     let policy_context = scheduler_affinity_policy_context_from_report_context(report_context);
@@ -576,20 +471,6 @@ fn local_scheduler_affinity_target(plan: &ExecutionPlan) -> Option<SchedulerAffi
     })
 }
 
-async fn local_execution_plan_uses_pool<H: OrchestrationHost>(
-    state: &H,
-    plan: &ExecutionPlan,
-) -> bool {
-    let Ok(Some(transport)) = state
-        .read_provider_transport_snapshot(&plan.provider_id, &plan.endpoint_id, &plan.key_id)
-        .await
-    else {
-        return false;
-    };
-
-    admin_provider_pool_config_from_config_value(transport.provider.config.as_ref()).is_some()
-}
-
 async fn capture_local_execution_auth_config_fence<H: OrchestrationHost>(
     state: &H,
     plan: &ExecutionPlan,
@@ -658,8 +539,8 @@ async fn capture_local_execution_auth_config_fence<H: OrchestrationHost>(
 }
 
 async fn local_scheduler_affinity_matches_failed_target<H: OrchestrationHost>(
-    state: &H,
-    plan: &ExecutionPlan,
+    _state: &H,
+    _plan: &ExecutionPlan,
     cached_target: &SchedulerAffinityTarget,
     failed_target: &SchedulerAffinityTarget,
 ) -> bool {
@@ -672,7 +553,7 @@ async fn local_scheduler_affinity_matches_failed_target<H: OrchestrationHost>(
         return false;
     }
 
-    local_execution_plan_uses_pool(state, plan).await
+    false
 }
 
 fn scheduler_cache_affinity_enabled(report_context: Option<&Value>) -> bool {
@@ -708,88 +589,6 @@ async fn remember_successful_local_scheduler_affinity<H: OrchestrationHost>(
     );
 }
 
-fn pool_feedback_request_body<'a>(
-    plan: &'a ExecutionPlan,
-    report_context: Option<&'a Value>,
-) -> Option<&'a Value> {
-    report_context
-        .and_then(Value::as_object)
-        .and_then(|object| object.get("original_request_body"))
-        .filter(|value| !value.is_null())
-        .or(plan.body.json_body.as_ref())
-}
-
-pub async fn resolve_pool_feedback_context<H: OrchestrationHost>(
-    state: &H,
-    context: LocalExecutionEffectContext<'_>,
-) -> Option<PoolFeedbackContext> {
-    let plan = context.plan;
-    capture_local_execution_auth_config_fence(state, plan).await?;
-    let transport = match state
-        .read_provider_transport_snapshot(&plan.provider_id, &plan.endpoint_id, &plan.key_id)
-        .await
-    {
-        Ok(Some(transport)) => transport,
-        Ok(None) => return None,
-        Err(err) => {
-            warn!(
-                "gateway orchestration effects: failed to read transport snapshot for provider {} endpoint {} key {}: {:?}",
-                plan.provider_id, plan.endpoint_id, plan.key_id, err
-            );
-            return None;
-        }
-    };
-
-    let mut pool_config =
-        admin_provider_pool_config_from_config_value(transport.provider.config.as_ref())?;
-
-    if let Some(override_policy) = context
-        .report_context
-        .and_then(|report_context| report_context.get(ROUTING_POOL_POLICY_OVERRIDE_REPORT_FIELD))
-        .and_then(|value| serde_json::from_value::<RoutingPoolPolicyOverride>(value.clone()).ok())
-        .filter(|override_policy| !override_policy.scheduling_presets.is_empty())
-    {
-        let scheduling_presets = override_policy
-            .scheduling_presets
-            .into_iter()
-            .map(|preset| AdminProviderPoolSchedulingPreset {
-                preset: preset.preset,
-                enabled: preset.enabled,
-                mode: preset.mode,
-            })
-            .collect::<Vec<_>>();
-        pool_config.lru_enabled = scheduling_presets
-            .iter()
-            .any(|preset| preset.enabled && preset.preset.eq_ignore_ascii_case("lru"));
-        pool_config.scheduling_presets = scheduling_presets;
-    }
-
-    let sticky_session_token = pool_feedback_request_body(plan, context.report_context)
-        .and_then(extract_pool_sticky_session_token);
-
-    Some(PoolFeedbackContext {
-        pool_config,
-        sticky_session_token,
-    })
-}
-
-fn total_tokens_used(outcome: &TerminalUsageOutcome) -> u64 {
-    outcome
-        .standardized_usage
-        .as_ref()
-        .map(|usage| {
-            usage
-                .input_tokens
-                .saturating_add(usage.output_tokens)
-                .max(0) as u64
-        })
-        .unwrap_or(0)
-}
-
-fn resolve_ttfb_ms(telemetry: Option<&ExecutionTelemetry>) -> Option<u64> {
-    telemetry.and_then(|telemetry| telemetry.ttfb_ms.or(telemetry.elapsed_ms))
-}
-
 async fn record_attempt_failure_effect<H: OrchestrationHost>(
     state: &H,
     context: LocalExecutionEffectContext<'_>,
@@ -823,42 +622,6 @@ async fn record_attempt_failure_effect<H: OrchestrationHost>(
             let _ = state.remove_scheduler_affinity_cache_entry(&cache_key);
         }
     }
-}
-
-async fn record_sync_pool_success_effect<H: OrchestrationHost>(
-    state: &H,
-    context: LocalExecutionEffectContext<'_>,
-    payload: &GatewaySyncReportRequest,
-) {
-    let Some(pool_context) = resolve_pool_feedback_context(state, context).await else {
-        return;
-    };
-
-    let usage_outcome =
-        build_sync_terminal_usage_outcome(context.plan, context.report_context, payload);
-    record_admin_provider_pool_success(
-        state.runtime(),
-        &context.plan.provider_id,
-        &context.plan.key_id,
-        &pool_context.pool_config,
-        pool_context.sticky_session_token.as_deref(),
-        total_tokens_used(&usage_outcome),
-        resolve_ttfb_ms(payload.telemetry.as_ref()),
-    )
-    .await;
-    record_pool_score_schedule_feedback(
-        state,
-        context,
-        Some(true),
-        Some(PoolMemberHardState::Available),
-        Some(50),
-        serde_json::json!({
-            "last_request_feedback": {
-                "source": "sync_success"
-            }
-        }),
-    )
-    .await;
 }
 
 async fn record_adaptive_rate_limit_effect<H: OrchestrationHost>(
@@ -1154,7 +917,6 @@ async fn record_health_failure_effect<H: OrchestrationHost>(
 
     let effect_lock = PROVIDER_KEY_EFFECT_LOCKS.lock_for(&context.plan.key_id);
     let _effect_guard = effect_lock.lock().await;
-    let is_pool_provider = local_execution_plan_uses_pool(state, context.plan).await;
     let observed_at_unix_secs = current_unix_secs();
     provider_key_health_success_persist_gate_reset(&context.plan.key_id, api_format);
 
@@ -1187,18 +949,14 @@ async fn record_health_failure_effect<H: OrchestrationHost>(
             .and_then(|value| value.get("consecutive_failures"))
             .and_then(Value::as_u64)
             .unwrap_or(0);
-        let circuit_breaker_by_format = if is_pool_provider {
-            None
-        } else {
-            project_local_key_circuit_failure(
-                current_key.circuit_breaker_by_format.as_ref(),
-                api_format,
-                observed_at_unix_secs,
-                consecutive_failures,
-                current_key.max_probe_interval_minutes,
-            )
-            .or_else(|| current_key.circuit_breaker_by_format.clone())
-        };
+        let circuit_breaker_by_format = project_local_key_circuit_failure(
+            current_key.circuit_breaker_by_format.as_ref(),
+            api_format,
+            observed_at_unix_secs,
+            consecutive_failures,
+            current_key.max_probe_interval_minutes,
+        )
+        .or_else(|| current_key.circuit_breaker_by_format.clone());
         let update = ProviderCatalogKeyHealthStateUpdate {
             key_id: context.plan.key_id.clone(),
             expected_encrypted_auth_config: auth_config_fence
@@ -1253,7 +1011,6 @@ async fn record_health_success_effect<H: OrchestrationHost>(
     let effect_lock = PROVIDER_KEY_EFFECT_LOCKS.lock_for(&context.plan.key_id);
     let _effect_guard = effect_lock.lock().await;
 
-    let is_pool_provider = local_execution_plan_uses_pool(state, context.plan).await;
     let mut persist_gate_checked = false;
 
     for _ in 0..PROVIDER_KEY_STATE_CAS_MAX_ATTEMPTS {
@@ -1276,19 +1033,13 @@ async fn record_health_success_effect<H: OrchestrationHost>(
         else {
             return;
         };
-        let circuit_breaker_update_owned = if is_pool_provider {
-            None
-        } else {
-            current_key
-                .circuit_breaker_by_format
-                .as_ref()
-                .and_then(|current| project_local_key_circuit_closed(Some(current), api_format))
-        };
+        let circuit_breaker_update_owned = current_key
+            .circuit_breaker_by_format
+            .as_ref()
+            .and_then(|current| project_local_key_circuit_closed(Some(current), api_format));
         if current_key.health_by_format.as_ref() == Some(&health_by_format)
-            && ((is_pool_provider && current_key.circuit_breaker_by_format.is_none())
-                || (!is_pool_provider
-                    && circuit_breaker_update_owned.as_ref()
-                        == current_key.circuit_breaker_by_format.as_ref()))
+            && circuit_breaker_update_owned.as_ref()
+                == current_key.circuit_breaker_by_format.as_ref()
         {
             return;
         }
@@ -1302,11 +1053,8 @@ async fn record_health_success_effect<H: OrchestrationHost>(
             }
             persist_gate_checked = true;
         }
-        let circuit_breaker_by_format = if is_pool_provider {
-            None
-        } else {
-            circuit_breaker_update_owned.or_else(|| current_key.circuit_breaker_by_format.clone())
-        };
+        let circuit_breaker_by_format =
+            circuit_breaker_update_owned.or_else(|| current_key.circuit_breaker_by_format.clone());
         let update = ProviderCatalogKeyHealthStateUpdate {
             key_id: context.plan.key_id.clone(),
             expected_encrypted_auth_config: auth_config_fence
@@ -1361,164 +1109,6 @@ fn provider_key_health_success_persist_gate_reset(key_id: &str, api_format: &str
 
 fn provider_key_health_success_persist_gate_key(key_id: &str, api_format: &str) -> String {
     format!("success:{key_id}:{api_format}")
-}
-
-async fn record_stream_pool_success_effect<H: OrchestrationHost>(
-    state: &H,
-    context: LocalExecutionEffectContext<'_>,
-    payload: &GatewayStreamReportRequest,
-) {
-    let Some(pool_context) = resolve_pool_feedback_context(state, context).await else {
-        return;
-    };
-
-    let usage_outcome =
-        build_stream_terminal_usage_outcome(context.plan, context.report_context, payload);
-    record_admin_provider_pool_success(
-        state.runtime(),
-        &context.plan.provider_id,
-        &context.plan.key_id,
-        &pool_context.pool_config,
-        pool_context.sticky_session_token.as_deref(),
-        total_tokens_used(&usage_outcome),
-        resolve_ttfb_ms(payload.telemetry.as_ref()),
-    )
-    .await;
-    record_pool_score_schedule_feedback(
-        state,
-        context,
-        Some(true),
-        Some(PoolMemberHardState::Available),
-        Some(50),
-        serde_json::json!({
-            "last_request_feedback": {
-                "source": "stream_success"
-            }
-        }),
-    )
-    .await;
-}
-
-async fn record_pool_error_effect<H: OrchestrationHost>(
-    state: &H,
-    context: LocalExecutionEffectContext<'_>,
-    effect: LocalPoolErrorEffect<'_>,
-) {
-    if !local_candidate_failure_should_apply_key_effects(
-        &context.plan.provider_api_format,
-        effect.classification,
-        effect.status_code,
-    ) {
-        return;
-    }
-    let terminal_error_reason =
-        admin_provider_pool_key_terminal_error_reason(effect.status_code, effect.error_body);
-    if terminal_error_reason.is_none()
-        && !local_candidate_failure_should_record_pool_error(
-            effect.classification,
-            effect.status_code,
-        )
-    {
-        return;
-    }
-
-    let Some(pool_context) = resolve_pool_feedback_context(state, context).await else {
-        return;
-    };
-
-    clear_pool_key_circuit_breaker(state, context).await;
-    if capture_local_execution_auth_config_fence(state, context.plan)
-        .await
-        .is_none()
-    {
-        return;
-    }
-    record_admin_provider_pool_error(
-        state.runtime(),
-        &context.plan.provider_id,
-        &context.plan.key_id,
-        &pool_context.pool_config,
-        effect.status_code,
-        effect.error_body,
-        Some(effect.headers),
-    )
-    .await;
-    record_pool_score_schedule_feedback(
-        state,
-        context,
-        Some(false),
-        pool_score_hard_state_for_status(effect.status_code, effect.error_body),
-        Some(pool_score_delta_for_status(effect.status_code)),
-        serde_json::json!({
-            "last_request_feedback": {
-                "source": "pool_error",
-                "status_code": effect.status_code,
-                "classification": format!("{:?}", effect.classification)
-            }
-        }),
-    )
-    .await;
-}
-
-async fn clear_pool_key_circuit_breaker<H: OrchestrationHost>(
-    state: &H,
-    context: LocalExecutionEffectContext<'_>,
-) {
-    let Some(auth_config_fence) =
-        capture_local_execution_auth_config_fence(state, context.plan).await
-    else {
-        return;
-    };
-    let effect_lock = PROVIDER_KEY_EFFECT_LOCKS.lock_for(&context.plan.key_id);
-    let _effect_guard = effect_lock.lock().await;
-
-    for _ in 0..PROVIDER_KEY_STATE_CAS_MAX_ATTEMPTS {
-        let Some(current_key) = state
-            .read_provider_catalog_keys_by_ids(std::slice::from_ref(&context.plan.key_id))
-            .await
-            .ok()
-            .and_then(|mut keys| keys.drain(..).next())
-        else {
-            return;
-        };
-        if auth_config_fence
-            .encrypted_auth_config()
-            .is_some_and(|expected| current_key.encrypted_auth_config.as_deref() != Some(expected))
-        {
-            return;
-        }
-        if current_key.circuit_breaker_by_format.is_none() {
-            return;
-        }
-        let update = ProviderCatalogKeyHealthStateUpdate {
-            key_id: context.plan.key_id.clone(),
-            expected_encrypted_auth_config: auth_config_fence
-                .encrypted_auth_config()
-                .map(ToOwned::to_owned),
-            expected_health_by_format: current_key.health_by_format.clone(),
-            expected_circuit_breaker_by_format: current_key.circuit_breaker_by_format,
-            health_by_format: current_key.health_by_format,
-            circuit_breaker_by_format: None,
-        };
-        match state
-            .compare_and_update_provider_catalog_key_health_state(&update)
-            .await
-        {
-            Ok(true) => return,
-            Ok(false) => tokio::task::yield_now().await,
-            Err(err) => {
-                warn!(
-                    "gateway orchestration effects: failed to clear pool key circuit for provider {} endpoint {} key {}: {:?}",
-                    context.plan.provider_id, context.plan.endpoint_id, context.plan.key_id, err
-                );
-                return;
-            }
-        }
-    }
-    warn!(
-        "gateway orchestration effects: clear pool key circuit CAS retries exhausted for provider {} endpoint {} key {}",
-        context.plan.provider_id, context.plan.endpoint_id, context.plan.key_id
-    );
 }
 
 async fn record_oauth_invalidation_effect<H: OrchestrationHost>(
@@ -1708,184 +1298,5 @@ fn resolve_local_oauth_invalid_reason(
             ))
         }
         _ => None,
-    }
-}
-
-async fn record_pool_stream_timeout_effect<H: OrchestrationHost>(
-    state: &H,
-    context: LocalExecutionEffectContext<'_>,
-) {
-    let Some(pool_context) = resolve_pool_feedback_context(state, context).await else {
-        return;
-    };
-
-    record_admin_provider_pool_stream_timeout(
-        state.runtime(),
-        &context.plan.provider_id,
-        &context.plan.key_id,
-        &pool_context.pool_config,
-    )
-    .await;
-    record_pool_score_schedule_feedback(
-        state,
-        context,
-        Some(false),
-        Some(PoolMemberHardState::Cooldown),
-        Some(-250),
-        serde_json::json!({
-            "last_request_feedback": {
-                "source": "stream_timeout"
-            }
-        }),
-    )
-    .await;
-}
-
-async fn record_pool_score_schedule_feedback<H: OrchestrationHost>(
-    state: &H,
-    context: LocalExecutionEffectContext<'_>,
-    succeeded: Option<bool>,
-    hard_state: Option<PoolMemberHardState>,
-    score_delta: Option<i32>,
-    score_reason_patch: Value,
-) {
-    if context.plan.provider_id.trim().is_empty() || context.plan.key_id.trim().is_empty() {
-        return;
-    }
-    if capture_local_execution_auth_config_fence(state, context.plan)
-        .await
-        .is_none()
-    {
-        return;
-    }
-    if !pool_score_feedback_gate_allows(context.plan, succeeded, hard_state, score_delta) {
-        return;
-    }
-    let feedback = PoolMemberScheduleFeedback {
-        identity: PoolMemberIdentity::provider_api_key(
-            context.plan.provider_id.clone(),
-            context.plan.key_id.clone(),
-        ),
-        scope: None,
-        scheduled_at: current_unix_secs(),
-        succeeded,
-        hard_state,
-        score_delta,
-        score_reason_patch: Some(score_reason_patch),
-    };
-    if let Err(err) = state
-        .data()
-        .record_pool_member_schedule_feedback(feedback)
-        .await
-    {
-        warn!(
-            provider_id = %context.plan.provider_id,
-            key_id = %context.plan.key_id,
-            error = ?err,
-            "gateway orchestration effects: failed to record pool score schedule feedback"
-        );
-    }
-}
-
-fn pool_score_feedback_interval_from_env(key: &str, default_secs: u64) -> Duration {
-    let secs = std::env::var(key)
-        .ok()
-        .and_then(|value| value.trim().parse::<u64>().ok())
-        .unwrap_or(default_secs)
-        .min(MAX_POOL_SCORE_FEEDBACK_MIN_INTERVAL_SECS);
-    Duration::from_secs(secs)
-}
-
-fn pool_score_feedback_min_interval(succeeded: Option<bool>) -> Duration {
-    match succeeded {
-        Some(false) => *POOL_SCORE_FAILURE_FEEDBACK_MIN_INTERVAL,
-        _ => *POOL_SCORE_SUCCESS_FEEDBACK_MIN_INTERVAL,
-    }
-}
-
-fn pool_score_feedback_gate_key(
-    plan: &ExecutionPlan,
-    succeeded: Option<bool>,
-    hard_state: Option<PoolMemberHardState>,
-    score_delta: Option<i32>,
-) -> String {
-    let succeeded = match succeeded {
-        Some(true) => "success",
-        Some(false) => "failure",
-        None => "neutral",
-    };
-    let hard_state = hard_state
-        .map(PoolMemberHardState::as_database)
-        .unwrap_or("none");
-    format!(
-        "provider:{}:key:{}:result:{}:state:{}:delta:{}",
-        plan.provider_id,
-        plan.key_id,
-        succeeded,
-        hard_state,
-        score_delta.unwrap_or_default()
-    )
-}
-
-pub fn pool_score_feedback_gate_allows(
-    plan: &ExecutionPlan,
-    succeeded: Option<bool>,
-    hard_state: Option<PoolMemberHardState>,
-    score_delta: Option<i32>,
-) -> bool {
-    let min_interval = pool_score_feedback_min_interval(succeeded);
-    if min_interval.is_zero() {
-        return true;
-    }
-    let key = pool_score_feedback_gate_key(plan, succeeded, hard_state, score_delta);
-    POOL_SCORE_FEEDBACK_GATE.enter(key, min_interval)
-}
-
-pub fn pool_score_hard_state_for_status(
-    status_code: u16,
-    error_body: Option<&str>,
-) -> Option<PoolMemberHardState> {
-    if let Some(reason) = admin_provider_pool_key_terminal_error_reason(status_code, error_body) {
-        return Some(pool_score_hard_state_for_terminal_error_reason(&reason));
-    }
-
-    // A number of providers report account quota exhaustion as HTTP 429 rather
-    // than 402. Keep those members out of the score-based pool fallback until
-    // the provider's quota probe observes a reset; treating every 429 as a
-    // generic cooldown otherwise lets the member re-enter as soon as the short
-    // transient cooldown expires.
-    if status_code == 429 && error_body_indicates_quota_exhaustion(error_body) {
-        return Some(PoolMemberHardState::QuotaExhausted);
-    }
-
-    match status_code {
-        401 | 403 => Some(PoolMemberHardState::AuthInvalid),
-        402 => Some(PoolMemberHardState::QuotaExhausted),
-        429 | 500..=599 => Some(PoolMemberHardState::Cooldown),
-        _ => {
-            let body = error_body.unwrap_or_default().to_ascii_lowercase();
-            if body.contains("quota") && body.contains("exceed") {
-                Some(PoolMemberHardState::QuotaExhausted)
-            } else if body.contains("invalid") && body.contains("token") {
-                Some(PoolMemberHardState::AuthInvalid)
-            } else if body.contains("banned")
-                || body.contains("suspended")
-                || body.contains("blocked")
-            {
-                Some(PoolMemberHardState::Banned)
-            } else {
-                None
-            }
-        }
-    }
-}
-
-fn pool_score_hard_state_for_terminal_error_reason(reason: &str) -> PoolMemberHardState {
-    if reason.starts_with("payment_required_") {
-        PoolMemberHardState::QuotaExhausted
-    } else if reason.starts_with("forbidden_") {
-        PoolMemberHardState::AuthInvalid
-    } else {
-        PoolMemberHardState::Banned
     }
 }

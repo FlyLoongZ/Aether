@@ -1400,7 +1400,6 @@ mod tests {
 
     fn sample_eligible() -> EligibleLocalExecutionCandidate {
         EligibleLocalExecutionCandidate {
-            kind: crate::ai_serving::planner::candidate_resolution::LocalExecutionCandidateKind::SingleKey,
             candidate: SchedulerMinimalCandidateSelectionCandidate {
                 provider_id: "provider-1".to_string(),
                 provider_name: "custom".to_string(),

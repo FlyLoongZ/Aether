@@ -27,7 +27,7 @@ use super::super::candidate_transport_ranking_facts::{
 use super::PlannerAppState;
 use crate::ai_serving::planner::candidate_resolution::{
     resolve_and_rank_local_execution_candidates,
-    resolve_and_rank_logical_local_execution_candidates, LocalExecutionCandidateKind,
+    resolve_and_rank_logical_local_execution_candidates,
 };
 use crate::AppState;
 use aether_data_contracts::repository::auth::StoredAuthApiKeySnapshot;
@@ -127,15 +127,10 @@ fn routing_policy_priorities_fall_back_to_candidate_priorities() {
         execution_policy: Default::default(),
         ranking_overlay: aether_routing_core::RankingOverlay::default(),
         mutation_plan: Default::default(),
-        pool_policy_overrides: BTreeMap::new(),
         matched_rules: Vec::new(),
     };
 
-    let overlaid = super::routing_overlaid_candidate(
-        Some(&policy),
-        LocalExecutionCandidateKind::SingleKey,
-        &candidate,
-    );
+    let overlaid = super::routing_overlaid_candidate(Some(&policy), &candidate);
 
     assert_eq!(overlaid.provider_priority, 7);
     assert_eq!(overlaid.key_internal_priority, 3);
@@ -166,7 +161,6 @@ async fn routing_policy_ignores_legacy_global_conversion_priority_override() {
         execution_policy: Default::default(),
         ranking_overlay: Default::default(),
         mutation_plan: Default::default(),
-        pool_policy_overrides: Default::default(),
         matched_rules: Vec::new(),
     };
 
@@ -180,45 +174,6 @@ async fn routing_policy_ignores_legacy_global_conversion_priority_override() {
         !ordering.keep_priority_on_conversion,
         "a resolved routing policy must not inherit the legacy system-config flag"
     );
-}
-
-#[test]
-fn routing_policy_uses_pool_priority_for_pool_group_global_key_slot() {
-    let mut candidate = sample_candidate("endpoint-1", "representative-key");
-    candidate.provider_priority = 7;
-    candidate.key_internal_priority = 3;
-    candidate.key_global_priority_for_format = Some(2);
-    let policy = aether_routing_core::ResolvedRoutingPolicy {
-        billing_multiplier: 1.0,
-        group_name: None,
-        group_id: Some("group-1".to_string()),
-        group_version: Some(1),
-        selection_source: "system_default".to_string(),
-        requested_model: "gpt-5".to_string(),
-        resolved_model: "gpt-5".to_string(),
-        priority_mode: aether_routing_core::RoutingSetPriorityMode::Provider,
-        scheduling_mode: aether_routing_core::RoutingSchedulingMode::CacheAffinity,
-        keep_priority_on_conversion: false,
-        sticky_key_attempts: aether_routing_core::DEFAULT_STICKY_KEY_ATTEMPTS,
-        execution_policy: Default::default(),
-        ranking_overlay: aether_routing_core::RankingOverlay {
-            pool_priority_overrides: BTreeMap::from([("provider-1".to_string(), 4)]),
-            key_priority_overrides: BTreeMap::from([("representative-key".to_string(), 1)]),
-            ..Default::default()
-        },
-        mutation_plan: Default::default(),
-        pool_policy_overrides: BTreeMap::new(),
-        matched_rules: Vec::new(),
-    };
-
-    let overlaid = super::routing_overlaid_candidate(
-        Some(&policy),
-        LocalExecutionCandidateKind::PoolGroup,
-        &candidate,
-    );
-
-    assert_eq!(overlaid.key_internal_priority, 4);
-    assert_eq!(overlaid.key_global_priority_for_format, Some(4));
 }
 
 fn sample_provider_with_options(
@@ -1541,189 +1496,6 @@ async fn non_pool_key_affinity_does_not_promote_sibling_key_when_cached_key_is_i
             .collect::<Vec<_>>(),
         vec![("key-cached", "key_inactive")]
     );
-}
-
-#[tokio::test]
-async fn pool_key_affinity_promotes_logical_pool_group_when_cached_key_is_inactive() {
-    let provider_catalog = InMemoryProviderCatalogReadRepository::seed(
-        vec![
-            sample_provider_with_options("provider-priority", false, 0),
-            sample_provider_with_config(
-                "provider-pool",
-                false,
-                10,
-                Some(json!({ "pool_advanced": {} })),
-            ),
-        ],
-        vec![
-            sample_endpoint_for_provider("provider-priority", "endpoint-priority", "openai:chat"),
-            sample_endpoint_for_provider("provider-pool", "endpoint-pool", "openai:chat"),
-        ],
-        vec![
-            sample_key_for_provider("provider-priority", "key-priority", ""),
-            sample_key_for_provider_with_options(
-                "provider-pool",
-                "key-cached",
-                "",
-                false,
-                Some(json!(["openai:chat"])),
-                None,
-            ),
-            sample_key_for_provider("provider-pool", "key-fallback", ""),
-        ],
-    );
-    let data_state = GatewayDataState::with_provider_transport_reader_for_tests(
-        std::sync::Arc::new(provider_catalog),
-        DEVELOPMENT_ENCRYPTION_KEY,
-    );
-    let state = AppState::new()
-        .expect("state should build")
-        .with_data_state_for_tests(data_state);
-    let auth_snapshot = sample_auth_snapshot();
-    let client_session_affinity = ClientSessionAffinity::from_session_key("session-1");
-    let cached_candidate = sample_priority_candidate(
-        "provider-pool",
-        "endpoint-pool",
-        "key-cached",
-        "openai:chat",
-        Some(10),
-        10,
-    );
-    remember_scheduler_affinity_for_candidate(
-        PlannerAppState::new(&state),
-        Some(&auth_snapshot),
-        Some(&client_session_affinity),
-        "openai:chat",
-        "gpt-4.1",
-        &cached_candidate,
-    );
-
-    let (ranked, skipped) = resolve_and_rank_logical_local_execution_candidates(
-        PlannerAppState::new(&state),
-        vec![
-            cached_candidate,
-            sample_priority_candidate(
-                "provider-priority",
-                "endpoint-priority",
-                "key-priority",
-                "openai:chat",
-                Some(0),
-                0,
-            ),
-        ],
-        "openai:chat",
-        Some("gpt-4.1"),
-        Some(&auth_snapshot),
-        Some(&client_session_affinity),
-        None,
-        None,
-        None,
-        None,
-        aether_ai_serving::AiCandidateResolutionMode::Standard,
-    )
-    .await;
-
-    assert_eq!(ranked[0].candidate.key_id, "key-cached");
-    assert_eq!(ranked[0].kind, LocalExecutionCandidateKind::PoolGroup);
-    assert_eq!(ranked[0].orchestration.pool_key_index, None);
-    assert_eq!(
-        ranked[0]
-            .ranking
-            .as_ref()
-            .and_then(|ranking| ranking.promoted_by),
-        Some(RANKING_REASON_CACHED_AFFINITY)
-    );
-    assert!(skipped.is_empty());
-}
-
-#[tokio::test]
-async fn pool_key_affinity_promotes_logical_pool_group_when_cached_key_is_blocked() {
-    let mut cached_key = sample_key_for_provider("provider-pool", "key-cached", "");
-    cached_key.oauth_invalid_reason =
-        Some("[ACCOUNT_BLOCK] account has been deactivated".to_string());
-
-    let provider_catalog = InMemoryProviderCatalogReadRepository::seed(
-        vec![
-            sample_provider_with_options("provider-priority", false, 0),
-            sample_provider_with_config(
-                "provider-pool",
-                false,
-                10,
-                Some(json!({ "pool_advanced": {} })),
-            ),
-        ],
-        vec![
-            sample_endpoint_for_provider("provider-priority", "endpoint-priority", "openai:chat"),
-            sample_endpoint_for_provider("provider-pool", "endpoint-pool", "openai:chat"),
-        ],
-        vec![
-            sample_key_for_provider("provider-priority", "key-priority", ""),
-            cached_key,
-            sample_key_for_provider("provider-pool", "key-fallback", ""),
-        ],
-    );
-    let data_state = GatewayDataState::with_provider_transport_reader_for_tests(
-        std::sync::Arc::new(provider_catalog),
-        DEVELOPMENT_ENCRYPTION_KEY,
-    );
-    let state = AppState::new()
-        .expect("state should build")
-        .with_data_state_for_tests(data_state);
-    let auth_snapshot = sample_auth_snapshot();
-    let client_session_affinity = ClientSessionAffinity::from_session_key("session-1");
-    let cached_candidate = sample_priority_candidate(
-        "provider-pool",
-        "endpoint-pool",
-        "key-cached",
-        "openai:chat",
-        Some(10),
-        10,
-    );
-    remember_scheduler_affinity_for_candidate(
-        PlannerAppState::new(&state),
-        Some(&auth_snapshot),
-        Some(&client_session_affinity),
-        "openai:chat",
-        "gpt-4.1",
-        &cached_candidate,
-    );
-
-    let (ranked, skipped) = resolve_and_rank_logical_local_execution_candidates(
-        PlannerAppState::new(&state),
-        vec![
-            cached_candidate,
-            sample_priority_candidate(
-                "provider-priority",
-                "endpoint-priority",
-                "key-priority",
-                "openai:chat",
-                Some(0),
-                0,
-            ),
-        ],
-        "openai:chat",
-        Some("gpt-4.1"),
-        Some(&auth_snapshot),
-        Some(&client_session_affinity),
-        None,
-        None,
-        None,
-        None,
-        aether_ai_serving::AiCandidateResolutionMode::Standard,
-    )
-    .await;
-
-    assert_eq!(ranked[0].candidate.key_id, "key-cached");
-    assert_eq!(ranked[0].kind, LocalExecutionCandidateKind::PoolGroup);
-    assert_eq!(ranked[0].orchestration.pool_key_index, None);
-    assert_eq!(
-        ranked[0]
-            .ranking
-            .as_ref()
-            .and_then(|ranking| ranking.promoted_by),
-        Some(RANKING_REASON_CACHED_AFFINITY)
-    );
-    assert!(skipped.is_empty());
 }
 
 #[tokio::test]

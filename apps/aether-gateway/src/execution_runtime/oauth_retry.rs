@@ -418,11 +418,6 @@ mod tests {
         )
         .expect("provider should build")
         .with_routing_fields(10);
-        provider.config = Some(json!({
-            "pool_advanced": {
-                "auto_remove_banned_keys": true
-            }
-        }));
 
         let endpoint = StoredProviderCatalogEndpoint::new(
             "endpoint-codex-cli".to_string(),

@@ -34,7 +34,7 @@ use super::audit::{
 use super::live_usage_accounting_is_safe;
 use super::planner::{
     build_live_stream_admission_attempt, direct_live_websocket_url_for_dialect, live_sideband_url,
-    plan_live_candidate, LiveCandidatePlanningOutcome, LivePoolLeaseGuard, PlannedLiveCandidate,
+    plan_live_candidate, LiveCandidatePlanningOutcome, LiveLeaseGuard, PlannedLiveCandidate,
 };
 use super::registry::{
     LiveCallLookup, LiveCallRecord, LiveCallRegistry, LiveCallRegistryError, LiveSidebandLease,
@@ -153,7 +153,7 @@ pub(super) struct PreparedLiveRelay {
     upstream: UpstreamWebSocket,
     admission: ResponsesWebSocketTurnAdmission,
     audit: LiveSessionAudit,
-    pool_lease: LivePoolLeaseGuard,
+    lease: LiveLeaseGuard,
     provider_id: String,
     endpoint_id: String,
     key_id: String,
@@ -429,11 +429,11 @@ async fn prepare_direct_live_websocket(
             ));
         }
     };
-    let pool_lease = LivePoolLeaseGuard::new(state, &candidate);
+    let lease = LiveLeaseGuard::new(state, &candidate);
     let upstream_url = match direct_live_websocket_url_for_dialect(&candidate, dialect) {
         Ok(url) => url,
         Err(error) => {
-            pool_lease.release().await;
+            lease.release().await;
             return Err(preflight_rejection(
                 context,
                 "direct",
@@ -457,7 +457,7 @@ async fn prepare_direct_live_websocket(
     {
         Ok(admission) => admission,
         Err(failure) => {
-            pool_lease.release().await;
+            lease.release().await;
             let status = failure.error.status();
             let termination = failure.error.termination();
             return Err(audited_preflight_rejection(
@@ -477,15 +477,15 @@ async fn prepare_direct_live_websocket(
     let endpoint_id = candidate.execution.endpoint_id.clone().unwrap_or_default();
     let key_id = candidate.execution.key_id.clone().unwrap_or_default();
     let provider_model = candidate.provider_model.clone();
-    if !pool_lease.is_healthy() {
+    if !lease.is_healthy() {
         admission.release().await;
-        pool_lease.release().await;
+        lease.release().await;
         return Err(audited_preflight_rejection(
             state,
             context,
             "direct",
             StatusCode::SERVICE_UNAVAILABLE,
-            "pool_key_lease_lost",
+            "lease_lost",
             "Codex Live provider ownership was lost",
             started_at,
             Some(audit),
@@ -518,7 +518,7 @@ async fn prepare_direct_live_websocket(
                 "Codex Live direct upstream connection failed"
             );
             admission.release().await;
-            pool_lease.release().await;
+            lease.release().await;
             return Err(audited_preflight_rejection(
                 state,
                 context,
@@ -532,16 +532,16 @@ async fn prepare_direct_live_websocket(
             .await);
         }
     };
-    if !pool_lease.is_healthy() {
+    if !lease.is_healthy() {
         close_upstream_socket(&mut upstream, None).await;
         admission.release().await;
-        pool_lease.release().await;
+        lease.release().await;
         return Err(audited_preflight_rejection(
             state,
             context,
             "direct",
             StatusCode::SERVICE_UNAVAILABLE,
-            "pool_key_lease_lost",
+            "lease_lost",
             "Codex Live provider ownership was lost",
             started_at,
             Some(audit),
@@ -552,7 +552,7 @@ async fn prepare_direct_live_websocket(
         upstream,
         admission,
         audit,
-        pool_lease,
+        lease,
         provider_id,
         endpoint_id,
         key_id,
@@ -663,14 +663,9 @@ async fn prepare_sideband_live_websocket(
             ..
         })) if record.matches_candidate(&candidate) => candidate,
         Ok(Ok(LiveCandidatePlanningOutcome {
-            candidate: Some(candidate),
+            candidate: Some(_candidate),
             ..
         })) => {
-            crate::orchestration::release_pool_key_lease_from_report_context(
-                state,
-                candidate.execution.report_context.as_ref(),
-            )
-            .await;
             release_sideband_lease(&mut sideband_lease, context).await;
             return Err(preflight_rejection(
                 context,
@@ -720,12 +715,12 @@ async fn prepare_sideband_live_websocket(
             ));
         }
     };
-    let pool_lease = LivePoolLeaseGuard::new(state, &candidate);
+    let lease = LiveLeaseGuard::new(state, &candidate);
     let upstream_url = match live_sideband_url(&candidate, call_id.as_str(), dialect) {
         Ok(url) => url,
         Err(error) => {
             release_sideband_lease(&mut sideband_lease, context).await;
-            pool_lease.release().await;
+            lease.release().await;
             return Err(preflight_rejection(
                 context,
                 "sideband",
@@ -752,7 +747,7 @@ async fn prepare_sideband_live_websocket(
     } = match admission_result {
         Err(loss) => {
             release_sideband_lease(&mut sideband_lease, context).await;
-            pool_lease.release().await;
+            lease.release().await;
             return Err(preflight_rejection(
                 context,
                 "sideband",
@@ -764,7 +759,7 @@ async fn prepare_sideband_live_websocket(
         Ok(Ok(admission)) => admission,
         Ok(Err(failure)) => {
             release_sideband_lease(&mut sideband_lease, context).await;
-            pool_lease.release().await;
+            lease.release().await;
             let status = failure.error.status();
             let termination = failure.error.termination();
             return Err(audited_preflight_rejection(
@@ -784,16 +779,16 @@ async fn prepare_sideband_live_websocket(
     let endpoint_id = candidate.execution.endpoint_id.clone().unwrap_or_default();
     let key_id = candidate.execution.key_id.clone().unwrap_or_default();
     let provider_model = candidate.provider_model.clone();
-    if !pool_lease.is_healthy() {
+    if !lease.is_healthy() {
         admission.release().await;
         release_sideband_lease(&mut sideband_lease, context).await;
-        pool_lease.release().await;
+        lease.release().await;
         return Err(audited_preflight_rejection(
             state,
             context,
             "sideband",
             StatusCode::SERVICE_UNAVAILABLE,
-            "pool_key_lease_lost",
+            "lease_lost",
             "Codex Live provider ownership was lost",
             started_at,
             Some(audit),
@@ -815,7 +810,7 @@ async fn prepare_sideband_live_websocket(
         Err(loss) => {
             release_sideband_lease(&mut sideband_lease, context).await;
             admission.release().await;
-            pool_lease.release().await;
+            lease.release().await;
             return Err(audited_preflight_rejection(
                 state,
                 context,
@@ -845,7 +840,7 @@ async fn prepare_sideband_live_websocket(
             );
             release_sideband_lease(&mut sideband_lease, context).await;
             admission.release().await;
-            pool_lease.release().await;
+            lease.release().await;
             return Err(audited_preflight_rejection(
                 state,
                 context,
@@ -859,17 +854,17 @@ async fn prepare_sideband_live_websocket(
             .await);
         }
     };
-    if !pool_lease.is_healthy() {
+    if !lease.is_healthy() {
         close_upstream_socket(&mut upstream, None).await;
         admission.release().await;
         release_sideband_lease(&mut sideband_lease, context).await;
-        pool_lease.release().await;
+        lease.release().await;
         return Err(audited_preflight_rejection(
             state,
             context,
             "sideband",
             StatusCode::SERVICE_UNAVAILABLE,
-            "pool_key_lease_lost",
+            "lease_lost",
             "Codex Live provider ownership was lost",
             started_at,
             Some(audit),
@@ -881,7 +876,7 @@ async fn prepare_sideband_live_websocket(
             upstream,
             admission,
             audit,
-            pool_lease,
+            lease,
             provider_id,
             endpoint_id,
             key_id,
@@ -920,7 +915,7 @@ async fn run_direct(
         mut upstream,
         admission,
         audit,
-        pool_lease,
+        lease,
         provider_id,
         endpoint_id,
         key_id,
@@ -931,7 +926,7 @@ async fn run_direct(
         Ok(None) => {
             close_upstream_socket(&mut upstream, None).await;
             admission.release().await;
-            pool_lease.release().await;
+            lease.release().await;
             audit
                 .finish(
                     state,
@@ -964,7 +959,7 @@ async fn run_direct(
             .await;
             close_upstream_socket(&mut upstream, None).await;
             admission.release().await;
-            pool_lease.release().await;
+            lease.release().await;
             audit
                 .finish(
                     state,
@@ -990,7 +985,7 @@ async fn run_direct(
     {
         close_upstream_socket(&mut upstream, None).await;
         admission.release().await;
-        pool_lease.release().await;
+        lease.release().await;
         close_client_socket(client_socket, CLOSE_TRY_AGAIN, "Live upstream write failed").await;
         let mut terminal = LiveSessionTerminal::failure(
             502,
@@ -1011,7 +1006,7 @@ async fn run_direct(
         endpoint_id: endpoint_id.as_str(),
         key_id: key_id.as_str(),
         provider_model: provider_model.as_str(),
-        pool_lease: &pool_lease,
+        lease: &lease,
         sideband_lease: None,
         stats: RelayStats {
             client_frames: 1,
@@ -1027,7 +1022,7 @@ async fn run_direct(
     );
     close_upstream_socket(&mut upstream, None).await;
     admission.release().await;
-    pool_lease.release().await;
+    lease.release().await;
     if close_client {
         close_client_socket(client_socket, CLOSE_TRY_AGAIN, terminal.termination).await;
     }
@@ -1046,7 +1041,7 @@ async fn run_sideband(
                 mut upstream,
                 admission,
                 audit,
-                pool_lease,
+                lease,
                 provider_id,
                 endpoint_id,
                 key_id,
@@ -1066,7 +1061,7 @@ async fn run_sideband(
         endpoint_id: endpoint_id.as_str(),
         key_id: key_id.as_str(),
         provider_model: provider_model.as_str(),
-        pool_lease: &pool_lease,
+        lease: &lease,
         sideband_lease: Some(&sideband_lease),
         stats: RelayStats::default(),
         started_at: session_started_at,
@@ -1079,7 +1074,7 @@ async fn run_sideband(
     close_upstream_socket(&mut upstream, None).await;
     release_sideband_lease(&mut sideband_lease, context).await;
     admission.release().await;
-    pool_lease.release().await;
+    lease.release().await;
     if close_client {
         close_client_socket(client_socket, CLOSE_TRY_AGAIN, terminal.termination).await;
     }
@@ -1279,7 +1274,7 @@ fn elapsed_ms(started_at: Instant) -> u64 {
     started_at.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
 }
 
-async fn reject_lost_pool_lease(
+async fn reject_lost_lease(
     client_socket: &mut WebSocket,
     context: &WebSocketRequestContext,
     mode: &'static str,
@@ -1289,7 +1284,7 @@ async fn reject_lost_pool_lease(
 ) {
     warn!(
         target: LIVE_LOG_TARGET,
-        event_name = "codex_live_pool_key_lease_lost",
+        event_name = "codex_live_lease_lost",
         log_type = "ops",
         transport = WEBSOCKET_LOG_TRANSPORT,
         websocket = true,
@@ -1303,7 +1298,7 @@ async fn reject_lost_pool_lease(
     send_live_error(
         client_socket,
         503,
-        "codex_live_pool_key_lease_lost",
+        "codex_live_lease_lost",
         "Codex Live provider ownership was lost",
     )
     .await;
@@ -1370,7 +1365,7 @@ struct LiveRelayContext<'a> {
     endpoint_id: &'a str,
     key_id: &'a str,
     provider_model: &'a str,
-    pool_lease: &'a LivePoolLeaseGuard,
+    lease: &'a LiveLeaseGuard,
     sideband_lease: Option<&'a LiveSidebandLease>,
     stats: RelayStats,
     started_at: Instant,
@@ -1386,7 +1381,7 @@ async fn relay_live(input: LiveRelayContext<'_>) -> LiveSessionTerminal {
         endpoint_id,
         key_id,
         provider_model,
-        pool_lease,
+        lease,
         sideband_lease,
         stats,
         started_at,
@@ -1395,8 +1390,8 @@ async fn relay_live(input: LiveRelayContext<'_>) -> LiveSessionTerminal {
         started_at + LIVE_WEBSOCKET_SESSION_LIMITS.max_connection_duration,
     ));
     tokio::pin!(connection_deadline);
-    let mut pool_lease_health = tokio::time::interval(Duration::from_secs(1));
-    pool_lease_health.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut lease_health = tokio::time::interval(Duration::from_secs(1));
+    lease_health.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let stats = Arc::new(Mutex::new(stats));
     let session_close = Arc::new(tokio::sync::Notify::new());
     let relay_control = WebSocketRelayPumpControl::new();
@@ -1592,9 +1587,9 @@ async fn relay_live(input: LiveRelayContext<'_>) -> LiveSessionTerminal {
                 _ = wait_for_connection_permit_loss(context.websocket_connection_permit.as_ref()) => {
                     break "connection_admission_lost";
                 }
-                _ = pool_lease_health.tick() => {
-                    if !pool_lease.is_healthy() {
-                        break "pool_key_lease_lost";
+                _ = lease_health.tick() => {
+                    if !lease.is_healthy() {
+                        break "lease_lost";
                     }
                 }
                 _ = session_close.notified(), if close_deadline.is_none() => {
@@ -1617,8 +1612,8 @@ async fn relay_live(input: LiveRelayContext<'_>) -> LiveSessionTerminal {
         termination
     };
     match termination {
-        "pool_key_lease_lost" => {
-            reject_lost_pool_lease(
+        "lease_lost" => {
+            reject_lost_lease(
                 client_socket,
                 context,
                 mode,
@@ -1686,7 +1681,7 @@ fn live_terminal_from_relay(
         | "client_read_failed"
         | "client_write_failed"
         | "connection_duration_limit" => (LiveSessionDisposition::Cancelled, 499),
-        "pool_key_lease_lost"
+        "lease_lost"
         | "connection_admission_lost"
         | "sideband_attachment_lease_lost"
         | "sideband_attachment_lease_renewal_failed" => (LiveSessionDisposition::Failed, 503),

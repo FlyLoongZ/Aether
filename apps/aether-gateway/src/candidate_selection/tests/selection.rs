@@ -1628,71 +1628,6 @@ async fn selects_next_candidate_when_first_provider_key_circuit_is_open() {
 }
 
 #[tokio::test]
-async fn pool_provider_ignores_key_circuit_open_runtime_skip() {
-    let mut first = sample_row();
-    first.provider_id = "provider-a".to_string();
-    first.provider_name = "openai-a".to_string();
-    first.endpoint_id = "endpoint-a".to_string();
-    first.key_id = "key-a".to_string();
-    first.key_name = "alpha".to_string();
-    first.key_global_priority_by_format = Some(serde_json::json!({"openai:chat": 1}));
-
-    let mut second = sample_row();
-    second.provider_id = "provider-b".to_string();
-    second.provider_name = "openai-b".to_string();
-    second.endpoint_id = "endpoint-b".to_string();
-    second.key_id = "key-b".to_string();
-    second.key_name = "beta".to_string();
-    second.key_global_priority_by_format = Some(serde_json::json!({"openai:chat": 2}));
-
-    let candidates = Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
-        first, second,
-    ]));
-    let mut pool_provider = sample_provider("provider-a", None);
-    pool_provider.config = Some(serde_json::json!({"pool_advanced": {"enabled": true}}));
-    let provider_catalog = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![pool_provider, sample_provider("provider-b", None)],
-        Vec::new(),
-        vec![
-            sample_key("key-a", "provider-a", Some(10)).with_health_fields(
-                Some(serde_json::json!({"openai:chat": {"health_score": 0.2}})),
-                Some(serde_json::json!({"openai:chat": {"open": true}})),
-            ),
-            sample_key("key-b", "provider-b", Some(10)),
-        ],
-    ));
-    let quotas = Arc::new(InMemoryProviderQuotaRepository::seed(vec![]));
-    let request_candidates = Arc::new(InMemoryRequestCandidateRepository::seed(vec![]));
-    let state = AppState::new()
-        .expect("state should build")
-        .with_data_state_for_tests(
-            GatewayDataState::with_candidate_selection_provider_catalog_quota_and_request_candidates_for_tests(
-                candidates,
-                provider_catalog,
-                quotas,
-                request_candidates,
-            ),
-        );
-
-    let (selected, skipped) = collect_selectable_candidates_with_skip_reasons(
-        state.data.as_ref(),
-        &state,
-        "openai:chat",
-        "gpt-4.1",
-        false,
-        None,
-        100,
-    )
-    .await
-    .expect("selection should succeed");
-
-    assert!(selected
-        .iter()
-        .any(|candidate| candidate.provider_id == "provider-a"));
-    assert!(skipped.is_empty());
-}
-
-#[tokio::test]
 async fn exposes_runtime_skipped_candidates_with_skip_reasons() {
     let mut first = sample_row();
     first.provider_id = "provider-a".to_string();
@@ -1761,7 +1696,7 @@ async fn exposes_runtime_skipped_candidates_with_skip_reasons() {
 }
 
 #[tokio::test]
-async fn skips_codex_candidate_when_account_quota_is_exhausted_and_pool_flag_enabled() {
+async fn skips_codex_candidate_when_account_quota_is_exhausted() {
     let mut first = sample_row();
     first.provider_id = "provider-codex".to_string();
     first.provider_name = "codex".to_string();
@@ -1789,11 +1724,7 @@ async fn skips_codex_candidate_when_account_quota_is_exhausted_and_pool_flag_ena
     ]));
     let mut codex_provider = sample_provider("provider-codex", None);
     codex_provider.provider_type = "codex".to_string();
-    codex_provider.config = Some(serde_json::json!({
-        "pool_advanced": {
-            "skip_exhausted_accounts": true
-        }
-    }));
+    codex_provider.config = None;
     let provider_catalog = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![codex_provider, sample_provider("provider-openai", None)],
         Vec::new(),
@@ -2487,88 +2418,7 @@ async fn skips_refreshable_kiro_candidate_when_oauth_marker_is_account_block() {
 }
 
 #[tokio::test]
-async fn keeps_codex_candidate_selectable_when_exhausted_account_flag_is_disabled() {
-    let mut first = sample_row();
-    first.provider_id = "provider-codex".to_string();
-    first.provider_name = "codex".to_string();
-    first.provider_type = "codex".to_string();
-    first.endpoint_id = "endpoint-codex".to_string();
-    first.endpoint_api_format = "openai:responses".to_string();
-    first.key_id = "key-codex".to_string();
-    first.key_name = "codex-exhausted".to_string();
-    first.key_auth_type = "oauth".to_string();
-    first.key_api_formats = Some(vec!["openai:responses".to_string()]);
-    first.key_global_priority_by_format = Some(serde_json::json!({"openai:responses": 1}));
-
-    let mut second = sample_row();
-    second.provider_id = "provider-openai".to_string();
-    second.provider_name = "openai".to_string();
-    second.endpoint_id = "endpoint-openai".to_string();
-    second.endpoint_api_format = "openai:responses".to_string();
-    second.key_id = "key-openai".to_string();
-    second.key_name = "fallback".to_string();
-    second.key_api_formats = Some(vec!["openai:responses".to_string()]);
-    second.key_global_priority_by_format = Some(serde_json::json!({"openai:responses": 2}));
-
-    let candidates = Arc::new(InMemoryMinimalCandidateSelectionReadRepository::seed(vec![
-        first, second,
-    ]));
-    let mut codex_provider = sample_provider("provider-codex", None);
-    codex_provider.provider_type = "codex".to_string();
-    codex_provider.config = Some(serde_json::json!({
-        "pool_advanced": {}
-    }));
-    let provider_catalog = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![codex_provider, sample_provider("provider-openai", None)],
-        Vec::new(),
-        vec![
-            {
-                let mut key = sample_key("key-codex", "provider-codex", Some(10));
-                key.auth_type = "oauth".to_string();
-                key.upstream_metadata = Some(serde_json::json!({
-                    "codex": {
-                        "secondary_used_percent": 100.0
-                    }
-                }));
-                key
-            },
-            sample_key("key-openai", "provider-openai", Some(10)),
-        ],
-    ));
-    let quotas = Arc::new(InMemoryProviderQuotaRepository::seed(vec![]));
-    let request_candidates = Arc::new(InMemoryRequestCandidateRepository::seed(vec![]));
-    let state = AppState::new()
-        .expect("state should build")
-        .with_data_state_for_tests(
-            GatewayDataState::with_candidate_selection_provider_catalog_quota_and_request_candidates_for_tests(
-                candidates,
-                provider_catalog,
-                quotas,
-                request_candidates,
-            ),
-        );
-
-    let (selected, skipped) = collect_selectable_candidates_with_skip_reasons(
-        state.data.as_ref(),
-        &state,
-        "openai:responses",
-        "gpt-4.1",
-        false,
-        None,
-        100,
-    )
-    .await
-    .expect("selection should succeed");
-
-    assert_eq!(selected.len(), 2);
-    assert!(selected
-        .iter()
-        .any(|candidate| candidate.provider_id == "provider-codex"));
-    assert!(skipped.is_empty());
-}
-
-#[tokio::test]
-async fn skips_kiro_candidate_when_account_quota_is_exhausted_and_pool_flag_enabled() {
+async fn skips_kiro_candidate_when_account_quota_is_exhausted() {
     let mut first = sample_row_without_model_mappings();
     first.provider_id = "provider-kiro".to_string();
     first.provider_name = "kiro".to_string();
@@ -2596,11 +2446,7 @@ async fn skips_kiro_candidate_when_account_quota_is_exhausted_and_pool_flag_enab
     ]));
     let mut kiro_provider = sample_provider("provider-kiro", None);
     kiro_provider.provider_type = "kiro".to_string();
-    kiro_provider.config = Some(serde_json::json!({
-        "pool_advanced": {
-            "skip_exhausted_accounts": true
-        }
-    }));
+    kiro_provider.config = None;
     let provider_catalog = Arc::new(InMemoryProviderCatalogReadRepository::seed(
         vec![kiro_provider, sample_provider("provider-openai", None)],
         Vec::new(),

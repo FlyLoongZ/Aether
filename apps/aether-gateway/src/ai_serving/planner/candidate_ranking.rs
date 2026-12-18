@@ -93,7 +93,7 @@ impl AiCandidateRankingPort for GatewayLocalCandidateRankingPort<'_> {
             .await
         };
         let routing_overlaid_candidate =
-            routing_overlaid_candidate(self.routing_policy, candidate.kind, &candidate.candidate);
+            routing_overlaid_candidate(self.routing_policy, &candidate.candidate);
         Ok(build_ai_rankable_candidate(AiRankableCandidateParts {
             candidate: &routing_overlaid_candidate,
             original_index,

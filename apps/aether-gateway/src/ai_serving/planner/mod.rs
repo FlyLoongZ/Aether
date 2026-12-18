@@ -22,24 +22,18 @@ mod state;
 
 // The pure half of the planner now lives in `aether-ai-planner`. Re-exporting
 // the modules themselves keeps every `crate::ai_serving::planner::common::…` /
-// `…::report_context::…` / `…::request_gzip::…` / `…::pool_scores::…` path in
+// `…::report_context::…` / `…::request_gzip::…` path in
 // the app working unchanged.
 pub(crate) use aether_ai_planner::{
-    common, plan_builders, pool_scores, report_context, request_gzip, route, spec_metadata,
+    common, plan_builders, report_context, request_gzip, route, spec_metadata,
 };
 
 pub(crate) use self::candidate_materialization::LocalExecutionAttemptSource;
-pub(crate) use self::candidate_resolution::{
-    candidate_auth_channel_skip_reason, read_candidate_transport_snapshot,
-    EligibleLocalExecutionCandidate, LocalExecutionCandidateKind, SkippedLocalExecutionCandidate,
-};
+pub(crate) use self::candidate_resolution::EligibleLocalExecutionCandidate;
 pub(crate) use self::passthrough::{
     build_local_same_format_stream_attempt_source, build_local_same_format_sync_attempt_source,
     maybe_build_pinned_stream_local_same_format_provider_decision_payload,
 };
-#[cfg(test)]
-pub(crate) use self::pool_scores::provider_key_pool_score_id;
-pub(crate) use self::pool_scores::provider_key_pool_score_scope;
 pub(crate) use self::redaction::resolve_provider_chat_pii_redaction;
 pub(crate) use self::request_gzip::resolve_transport_request_encoding_policy;
 #[cfg(test)]
@@ -78,7 +72,6 @@ pub(crate) use aether_ai_planner::plan_builders::{
     build_standard_sync_plan_from_decision,
 };
 pub(crate) use aether_ai_planner::route::is_matching_stream_request as planner_is_matching_stream_request;
-pub(crate) use aether_ai_serving::extract_ai_pool_sticky_session_token as extract_pool_sticky_session_token;
 pub(crate) use aether_ai_serving::{
     build_ai_execution_decision_response, AiExecutionDecisionResponseParts,
     CandidateFailureDiagnostic,

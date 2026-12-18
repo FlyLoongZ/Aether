@@ -9,8 +9,7 @@
 //! workspace's fixtures: nothing here is reachable from a release build.
 
 pub use crate::effects::{
-    execution_plan_bearer_matches_transport, pool_score_feedback_gate_allows,
-    pool_score_hard_state_for_status, resolve_pool_feedback_context, PoolFeedbackContext,
-    ProviderKeyEffectLockPool, ProviderKeyEffectLockPoolState, POOL_SCORE_FEEDBACK_GATE,
+    execution_plan_bearer_matches_transport, ProviderKeyEffectLockPool,
+    ProviderKeyEffectLockPoolState,
 };
 pub use crate::report_effects::sync_codex_quota_from_response_headers;

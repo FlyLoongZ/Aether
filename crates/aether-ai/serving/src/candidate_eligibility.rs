@@ -22,7 +22,7 @@ use aether_scheduler_core::{
     SchedulerSchedulingMode,
 };
 
-use crate::candidate_vocabulary::{EligibleLocalExecutionCandidate, LocalExecutionCandidateKind};
+use crate::candidate_vocabulary::EligibleLocalExecutionCandidate;
 use crate::{AiRankingContextConfig, AiRankingSchedulingMode};
 
 pub fn candidate_transport_policy_facts(
@@ -34,25 +34,6 @@ pub fn candidate_transport_policy_facts(
         selected_provider_model_name: candidate.selected_provider_model_name.as_str(),
         mapping_matched_model: candidate.mapping_matched_model.as_deref(),
     }
-}
-
-pub fn pool_group_common_transport_skip_reason(
-    candidate: &SchedulerMinimalCandidateSelectionCandidate,
-    transport: &GatewayProviderTransportSnapshot,
-) -> Option<&'static str> {
-    if !transport.provider.is_active {
-        return Some("provider_inactive");
-    }
-    if !transport.endpoint.is_active {
-        return Some("endpoint_inactive");
-    }
-    if !api_format_alias_matches(
-        candidate.endpoint_api_format.as_str(),
-        transport.endpoint.api_format.trim(),
-    ) {
-        return Some("endpoint_api_format_changed");
-    }
-    None
 }
 
 pub fn candidate_auth_channel_skip_reason(
@@ -141,7 +122,6 @@ pub fn ai_ranking_scheduling_mode(mode: SchedulerSchedulingMode) -> AiRankingSch
 
 pub fn routing_overlaid_candidate(
     routing_policy: Option<&ResolvedRoutingPolicy>,
-    kind: LocalExecutionCandidateKind,
     candidate: &SchedulerMinimalCandidateSelectionCandidate,
 ) -> SchedulerMinimalCandidateSelectionCandidate {
     let Some(policy) = routing_policy else {
@@ -151,25 +131,18 @@ pub fn routing_overlaid_candidate(
     overlaid.provider_priority = policy
         .ranking_overlay
         .provider_priority(candidate.provider_id.as_str(), candidate.provider_priority);
-    let overlaid_key_priority = match kind {
-        LocalExecutionCandidateKind::SingleKey => policy
-            .ranking_overlay
-            .key_priority_override_matching_format(candidate.key_id.as_str(), |format| {
-                api_format_alias_matches(format, candidate.endpoint_api_format.as_str())
-            })
-            .or_else(|| {
-                policy
-                    .ranking_overlay
-                    .key_priority_overrides
-                    .get(candidate.key_id.as_str())
-                    .copied()
-            }),
-        LocalExecutionCandidateKind::PoolGroup => policy
-            .ranking_overlay
-            .pool_priority_overrides
-            .get(candidate.provider_id.as_str())
-            .copied(),
-    };
+    let overlaid_key_priority = policy
+        .ranking_overlay
+        .key_priority_override_matching_format(candidate.key_id.as_str(), |format| {
+            api_format_alias_matches(format, candidate.endpoint_api_format.as_str())
+        })
+        .or_else(|| {
+            policy
+                .ranking_overlay
+                .key_priority_overrides
+                .get(candidate.key_id.as_str())
+                .copied()
+        });
     if let Some(overlaid_key_priority) = overlaid_key_priority {
         overlaid.key_internal_priority = overlaid_key_priority;
         overlaid.key_global_priority_for_format = Some(overlaid_key_priority);
@@ -195,19 +168,10 @@ pub fn scheduler_affinity_scope_for_routing_policy(
     Some(SchedulerAffinityScope::new(group_id, policy.group_version))
 }
 
-/// One provider's pool configuration is present at all — the pool scheduler only
-/// runs for provider groups that declared `config.pool_advanced`.
-pub fn provider_transport_uses_pool(transport: &GatewayProviderTransportSnapshot) -> bool {
-    aether_provider_pool::config::admin_provider_pool_config_from_config_value(
-        transport.provider.config.as_ref(),
-    )
-    .is_some()
-}
-
 pub fn routing_policy_candidate_skip_reason(
     routing_policy: Option<&ResolvedRoutingPolicy>,
     candidate: &SchedulerMinimalCandidateSelectionCandidate,
-    transport: &GatewayProviderTransportSnapshot,
+    _transport: &GatewayProviderTransportSnapshot,
 ) -> Option<&'static str> {
     let policy = routing_policy?;
     if !policy
@@ -216,26 +180,18 @@ pub fn routing_policy_candidate_skip_reason(
     {
         return Some("routing_profile_disallowed_provider");
     }
-    if !provider_transport_uses_pool(transport)
-        && !policy
-            .ranking_overlay
-            .key_allowed(candidate.key_id.as_str())
+    if !policy
+        .ranking_overlay
+        .key_allowed(candidate.key_id.as_str())
     {
         return Some("routing_profile_disallowed_key");
     }
     None
 }
 
-/// Pool groups stick to the provider/endpoint pair; single keys compare against
-/// the whole affinity target. The pool branch is why this rule needs the parser.
 pub fn cached_affinity_matches_local_execution_scope(
     eligible: &EligibleLocalExecutionCandidate,
     target: &SchedulerAffinityTarget,
 ) -> bool {
-    if provider_transport_uses_pool(eligible.transport.as_ref()) {
-        return eligible.candidate.provider_id == target.provider_id
-            && eligible.candidate.endpoint_id == target.endpoint_id;
-    }
-
     matches_affinity_target(&eligible.candidate, target)
 }

@@ -28,7 +28,7 @@ use tracing::warn;
 
 use crate::orchestration::{
     apply_local_stream_failure_effects, apply_local_stream_success_effects,
-    release_local_pool_key_lease, LocalExecutionEffectContext, LocalStreamFailureEffect,
+    LocalExecutionEffectContext, LocalStreamFailureEffect,
 };
 use crate::request_candidate_runtime::record_local_request_candidate_status;
 use crate::AppState;
@@ -304,13 +304,11 @@ impl ExecutionAttemptLifecycle {
             plan: &self.plan,
             report_context: payload.report_context.as_ref(),
         };
-        let effects_completed = self
+        let _effects_completed = self
             .stage_guard
             .await_stage(self.trace_id.as_str(), "provider_effects", async {
                 match settlement.provider_effect {
-                    AttemptProviderEffect::ReleasePoolKeyLease => {
-                        release_local_pool_key_lease(state, effect_context).await;
-                    }
+                    AttemptProviderEffect::None => {}
                     AttemptProviderEffect::ProviderFailure => {
                         let response_text = provider_error_body
                             .or(terminal_summary.parser_error.as_deref())
@@ -332,32 +330,6 @@ impl ExecutionAttemptLifecycle {
             })
             .await
             .is_some();
-        if !effects_completed {
-            // The provider-effects future was dropped at the caller's stage bound.  Lease
-            // cleanup must not be dropped by that same bound as well: retain an owned copy of
-            // the exact report context (including its lease token/fencing token) and let the
-            // cleanup task finish after the caller stops waiting.  The underlying conditional
-            // release is idempotent, and a context without a lease is a no-op.
-            let release_state = state.clone();
-            let release_plan = self.plan.clone();
-            let release_report_context = payload.report_context.clone();
-            self.stage_guard
-                .await_detachable_stage(
-                    self.trace_id.as_str(),
-                    "pool_lease_release_after_effect_timeout",
-                    async move {
-                        release_local_pool_key_lease(
-                            &release_state,
-                            LocalExecutionEffectContext {
-                                plan: &release_plan,
-                                report_context: release_report_context.as_ref(),
-                            },
-                        )
-                        .await;
-                    },
-                )
-                .await;
-        }
 
         // 4. execution report
         if settlement.submit_execution_report {

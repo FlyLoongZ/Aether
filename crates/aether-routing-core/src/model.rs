@@ -9,21 +9,6 @@ use crate::actions::{
 use crate::conditions::RoutingCondition;
 use crate::RoutingFailoverRules;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RoutingSchedulingPreset {
-    pub preset: String,
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub struct RoutingPoolPolicyOverride {
-    #[serde(default)]
-    pub scheduling_presets: Vec<RoutingSchedulingPreset>,
-}
-
 /// Default number of attempts on the first-ranked (sticky) candidate before
 /// failing over: one retry on the same key.
 pub const DEFAULT_STICKY_KEY_ATTEMPTS: u32 = 2;
@@ -151,10 +136,6 @@ pub struct RoutingModelPolicy {
     /// `key_priority_overrides` when the candidate format matches.
     #[serde(default)]
     pub key_priority_overrides_by_format: BTreeMap<String, BTreeMap<String, i32>>,
-    #[serde(default)]
-    pub pool_priority_overrides: BTreeMap<String, i32>,
-    #[serde(default)]
-    pub pool_policy_overrides: BTreeMap<String, RoutingPoolPolicyOverride>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

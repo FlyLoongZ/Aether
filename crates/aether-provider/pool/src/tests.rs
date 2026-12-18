@@ -1,6 +1,5 @@
 use super::*;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
-use aether_pool_core::PoolSchedulingPreset;
 use serde_json::{json, Value};
 
 fn sample_key(upstream_metadata: Option<Value>) -> StoredProviderCatalogKey {
@@ -15,6 +14,43 @@ fn sample_key(upstream_metadata: Option<Value>) -> StoredProviderCatalogKey {
     .expect("key should build");
     key.upstream_metadata = upstream_metadata;
     key
+}
+
+struct PoolTestSignals {
+    quota_exhausted: bool,
+    quota_hard_blocked: bool,
+}
+
+trait ProviderPoolServiceTestSignals {
+    fn member_signals(
+        &self,
+        provider_type: &str,
+        key: &StoredProviderCatalogKey,
+        auth_config: Option<&serde_json::Map<String, Value>>,
+        provider_model_name: Option<&str>,
+    ) -> PoolTestSignals;
+}
+
+impl ProviderPoolServiceTestSignals for ProviderPoolService {
+    fn member_signals(
+        &self,
+        provider_type: &str,
+        key: &StoredProviderCatalogKey,
+        auth_config: Option<&serde_json::Map<String, Value>>,
+        provider_model_name: Option<&str>,
+    ) -> PoolTestSignals {
+        let adapter = self.adapter(provider_type);
+        let input = ProviderPoolMemberInput {
+            provider_type,
+            key,
+            auth_config,
+            provider_model_name,
+        };
+        PoolTestSignals {
+            quota_exhausted: adapter.quota_exhausted(&input),
+            quota_hard_blocked: adapter.quota_hard_blocked(&input),
+        }
+    }
 }
 
 #[test]
@@ -288,35 +324,6 @@ fn kiro_quota_request_rejects_region_url_injection() {
 }
 
 #[test]
-fn preset_payload_derives_provider_support_from_capabilities() {
-    let payload = build_admin_pool_scheduling_presets_payload();
-    let items = payload.as_array().expect("payload should be array");
-    let free_first = items
-        .iter()
-        .find(|item| item["name"] == "free_first")
-        .expect("free_first should exist");
-    let recent_refresh = items
-        .iter()
-        .find(|item| item["name"] == "recent_refresh")
-        .expect("recent_refresh should exist");
-    let legacy_free_team = items
-        .iter()
-        .find(|item| item["name"] == "free_team_first")
-        .expect("legacy free_team_first should remain configurable");
-
-    assert_eq!(free_first["providers"], json!(["codex", "kiro", "xai"]));
-    assert_eq!(recent_refresh["providers"], json!(["codex", "kiro", "xai"]));
-    assert_eq!(free_first["default_enabled"], json!(false));
-    assert_eq!(recent_refresh["default_enabled"], json!(false));
-    assert_eq!(
-        recent_refresh["default_enabled_providers"],
-        json!(["codex"])
-    );
-    assert_eq!(legacy_free_team["default_mode"], json!("both"));
-    assert_eq!(legacy_free_team["modes"].as_array().map(Vec::len), Some(3));
-}
-
-#[test]
 fn quota_metadata_provider_type_comes_from_pool_registry() {
     assert_eq!(
         provider_pool_quota_metadata_provider_type(&json!({
@@ -336,48 +343,6 @@ fn quota_metadata_provider_type_comes_from_pool_registry() {
         .as_deref(),
         Some("custom_provider")
     );
-}
-
-#[test]
-fn codex_adapter_injects_recent_refresh_and_filters_by_capability() {
-    let service = ProviderPoolService::with_builtin_adapters();
-    let normalized = service.normalize_scheduling_presets(
-        "codex",
-        &[PoolSchedulingPreset {
-            preset: "cache_affinity".to_string(),
-            enabled: true,
-            mode: None,
-        }],
-    );
-
-    assert_eq!(
-        normalized
-            .iter()
-            .map(|preset| preset.preset.as_str())
-            .collect::<Vec<_>>(),
-        ["cache_affinity", "recent_refresh"]
-    );
-
-    let legacy_free_team = service.normalize_scheduling_presets(
-        "codex",
-        &[PoolSchedulingPreset {
-            preset: "free_team_first".to_string(),
-            enabled: true,
-            mode: Some("team_only".to_string()),
-        }],
-    );
-    assert_eq!(legacy_free_team[0].preset, "free_team_first");
-    assert_eq!(legacy_free_team[0].mode.as_deref(), Some("team_only"));
-
-    let unsupported = service.normalize_scheduling_presets(
-        "custom",
-        &[PoolSchedulingPreset {
-            preset: "plus_first".to_string(),
-            enabled: true,
-            mode: None,
-        }],
-    );
-    assert!(unsupported.is_empty());
 }
 
 #[test]

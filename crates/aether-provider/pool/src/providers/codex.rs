@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogEndpoint;
-use aether_pool_core::PoolSchedulingPreset;
 use serde_json::Value;
 
 use crate::capability::ProviderPoolCapabilities;
@@ -35,14 +34,6 @@ impl ProviderPoolAdapter for CodexProviderPoolAdapter {
             quota_reset: true,
             quota_refresh: true,
         }
-    }
-
-    fn default_scheduling_presets(&self) -> Vec<PoolSchedulingPreset> {
-        vec![PoolSchedulingPreset {
-            preset: "recent_refresh".to_string(),
-            enabled: true,
-            mode: None,
-        }]
     }
 
     fn quota_hard_blocked(&self, input: &ProviderPoolMemberInput<'_>) -> bool {

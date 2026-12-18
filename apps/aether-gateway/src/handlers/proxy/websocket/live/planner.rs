@@ -6,9 +6,6 @@
 //! a Live protocol frame.
 
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
 
 use axum::http::header::{AUTHORIZATION, CONNECTION, CONTENT_TYPE, COOKIE, UPGRADE};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method};
@@ -88,86 +85,18 @@ impl Drop for LiveRuntimeMissDiagnosticGuard<'_> {
 /// Cancellation-safe owner for the scheduler's distributed pool-key lease.
 /// Live does not enter the ordinary HTTP/Responses attempt lifecycle, so it
 /// must hold and release the lease explicitly for the call or socket lifetime.
-pub(super) struct LivePoolLeaseGuard {
-    state: AppState,
-    report_context: Option<serde_json::Value>,
-    renewal_task: Option<tokio::task::JoinHandle<()>>,
-    healthy: Arc<AtomicBool>,
-    armed: bool,
-}
+pub(super) struct LiveLeaseGuard;
 
-impl LivePoolLeaseGuard {
-    pub(super) fn new(state: &AppState, candidate: &PlannedLiveCandidate) -> Self {
-        let report_context = candidate.execution.report_context.clone();
-        let lease = crate::orchestration::local_execution_candidate_metadata_from_report_context(
-            report_context.as_ref(),
-        )
-        .pool_key_lease;
-        let healthy = Arc::new(AtomicBool::new(true));
-        let renewal_task = lease.map(|lease| {
-            let runtime_state = Arc::clone(&state.runtime_state);
-            let healthy = Arc::clone(&healthy);
-            tokio::spawn(async move {
-                let ttl = Duration::from_millis(lease.ttl_ms);
-                let interval = Duration::from_millis((lease.ttl_ms / 3).max(1));
-                loop {
-                    tokio::time::sleep(interval).await;
-                    match runtime_state.lock_renew(&lease, ttl).await {
-                        Ok(true) => {}
-                        Ok(false) | Err(_) => {
-                            healthy.store(false, Ordering::Release);
-                            return;
-                        }
-                    }
-                }
-            })
-        });
-        Self {
-            state: state.clone(),
-            report_context,
-            renewal_task,
-            healthy,
-            armed: true,
-        }
+impl LiveLeaseGuard {
+    pub(super) fn new(_state: &AppState, _candidate: &PlannedLiveCandidate) -> Self {
+        Self
     }
 
     pub(super) fn is_healthy(&self) -> bool {
-        self.healthy.load(Ordering::Acquire)
+        true
     }
 
-    pub(super) async fn release(mut self) {
-        if let Some(task) = self.renewal_task.take() {
-            task.abort();
-        }
-        crate::orchestration::release_pool_key_lease_from_report_context(
-            &self.state,
-            self.report_context.as_ref(),
-        )
-        .await;
-        self.armed = false;
-    }
-}
-
-impl Drop for LivePoolLeaseGuard {
-    fn drop(&mut self) {
-        if let Some(task) = self.renewal_task.take() {
-            task.abort();
-        }
-        if !self.armed {
-            return;
-        }
-        let state = self.state.clone();
-        let report_context = self.report_context.take();
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move {
-                crate::orchestration::release_pool_key_lease_from_report_context(
-                    &state,
-                    report_context.as_ref(),
-                )
-                .await;
-            });
-        }
-    }
+    pub(super) async fn release(self) {}
 }
 
 pub(super) async fn plan_live_candidate(
@@ -242,11 +171,6 @@ async fn plan_live_candidate_inner(
         .as_deref()
         != Some("codex:live")
     {
-        crate::orchestration::release_pool_key_lease_from_report_context(
-            state,
-            execution.report_context.as_ref(),
-        )
-        .await;
         return Ok(None);
     }
     // 上游凭据模式只有一处来源：规划器把它从已解析的传输凭据写进上报上下文，所有
@@ -260,11 +184,6 @@ async fn plan_live_candidate_inner(
         .filter(|value| !value.is_empty())
         .map(str::to_string)
     else {
-        crate::orchestration::release_pool_key_lease_from_report_context(
-            state,
-            execution.report_context.as_ref(),
-        )
-        .await;
         return Ok(None);
     };
     let provider_type = execution
@@ -276,20 +195,10 @@ async fn plan_live_candidate_inner(
         provider_type.to_ascii_lowercase().as_str(),
         "codex" | "openai" | "custom"
     ) {
-        crate::orchestration::release_pool_key_lease_from_report_context(
-            state,
-            execution.report_context.as_ref(),
-        )
-        .await;
         return Ok(None);
     }
     let Some(pinned_candidate) = ResponsesWebSocketPinnedCandidate::from_decision(&execution)
     else {
-        crate::orchestration::release_pool_key_lease_from_report_context(
-            state,
-            execution.report_context.as_ref(),
-        )
-        .await;
         return Ok(None);
     };
     let provider_model = execution
@@ -300,19 +209,9 @@ async fn plan_live_candidate_inner(
         .filter(|model| validate_model(model).is_ok())
         .map(str::to_string);
     let Some(provider_model) = provider_model else {
-        crate::orchestration::release_pool_key_lease_from_report_context(
-            state,
-            execution.report_context.as_ref(),
-        )
-        .await;
         return Ok(None);
     };
     let Some(auth_mode) = live_auth_mode(provider_type, effective_auth_type.as_str()) else {
-        crate::orchestration::release_pool_key_lease_from_report_context(
-            state,
-            execution.report_context.as_ref(),
-        )
-        .await;
         return Ok(None);
     };
     apply_live_headers(&mut execution.provider_request_headers, trace_id, dialect);
@@ -320,11 +219,6 @@ async fn plan_live_candidate_inner(
         match live_routing_fingerprint(&execution, effective_auth_type.as_str(), auth_mode) {
             Ok(fingerprint) => fingerprint,
             Err(_) => {
-                crate::orchestration::release_pool_key_lease_from_report_context(
-                    state,
-                    execution.report_context.as_ref(),
-                )
-                .await;
                 return Ok(None);
             }
         };

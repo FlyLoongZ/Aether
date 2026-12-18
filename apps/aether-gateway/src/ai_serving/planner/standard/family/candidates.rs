@@ -24,9 +24,8 @@ use crate::ai_serving::planner::materialization_policy::{
 };
 use crate::ai_serving::planner::spec_metadata::local_standard_spec_metadata;
 use crate::ai_serving::{
-    ai_local_execution_contract_for_formats, extract_pool_sticky_session_token,
-    gemini_request_is_image_generation, resolve_local_decision_execution_runtime_auth_context,
-    GatewayControlDecision, PlannerAppState,
+    ai_local_execution_contract_for_formats, gemini_request_is_image_generation,
+    resolve_local_decision_execution_runtime_auth_context, GatewayControlDecision, PlannerAppState,
 };
 use crate::client_session_affinity::client_session_affinity_from_parts;
 use crate::{AppState, GatewayError};
@@ -113,7 +112,6 @@ pub(super) async fn materialize_local_standard_candidate_attempts(
     let is_gemini_image_bridge = spec_metadata.api_format == "gemini:generate_content"
         && gemini_request_is_image_generation(body_json);
     let planner_state = PlannerAppState::new(state);
-    let sticky_session_token = extract_pool_sticky_session_token(body_json);
     let persistence_policy = build_local_candidate_persistence_policy(
         &input.auth_context,
         input.required_capabilities.as_ref(),
@@ -154,7 +152,7 @@ pub(super) async fn materialize_local_standard_candidate_attempts(
         input.client_session_affinity.as_ref(),
         input.required_capabilities.as_ref(),
         input.routing_policy.as_ref(),
-        sticky_session_token.as_deref(),
+        None,
         input.request_auth_channel.as_deref(),
         persistence_policy,
         candidates,
@@ -227,7 +225,6 @@ pub(super) async fn build_local_standard_candidate_attempt_source<'a>(
 ) -> Result<(LocalExecutionCandidateAttemptSource<'a>, usize), GatewayError> {
     let spec_metadata = local_standard_spec_metadata(spec);
     let planner_state = PlannerAppState::new(state);
-    let sticky_session_token = extract_pool_sticky_session_token(body_json);
     let persistence_policy = build_local_candidate_persistence_policy(
         &input.auth_context,
         input.required_capabilities.as_ref(),
@@ -257,7 +254,7 @@ pub(super) async fn build_local_standard_candidate_attempt_source<'a>(
             input.client_session_affinity.as_ref(),
             input.required_capabilities.as_ref(),
             input.routing_policy.as_ref(),
-            sticky_session_token.as_deref(),
+            None,
             input.request_auth_channel.as_deref(),
             persistence_policy,
             false,

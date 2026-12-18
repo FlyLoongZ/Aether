@@ -27,7 +27,6 @@ pub(crate) use aether_gateway_orchestration::{
 pub(crate) use aether_gateway_orchestration::attempt::{
     attempt_identity_from_report_context, local_execution_candidate_metadata_from_report_context,
     next_same_key_retry_attempt, ExecutionAttemptIdentity, LocalExecutionCandidateMetadata,
-    POOL_KEY_RETRY_INDEX_STRIDE,
 };
 pub(crate) use aether_gateway_orchestration::classifier::classify_local_failover;
 pub(crate) use aether_gateway_orchestration::codex_quota_breaker::{
@@ -37,12 +36,11 @@ pub(crate) use aether_gateway_orchestration::codex_quota_breaker::{
 };
 pub(crate) use aether_gateway_orchestration::effects::{
     apply_local_execution_effect, apply_local_stream_failure_effects,
-    apply_local_stream_success_effects, release_local_pool_key_lease,
-    release_pool_key_lease_from_report_context, spawn_local_oauth_success_effect,
+    apply_local_stream_success_effects, spawn_local_oauth_success_effect,
     LocalAdaptiveRateLimitEffect, LocalAdaptiveSuccessEffect, LocalAttemptFailureEffect,
     LocalExecutionEffect, LocalExecutionEffectContext, LocalHealthFailureEffect,
     LocalHealthSuccessEffect, LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect,
-    LocalPoolErrorEffect, LocalStreamFailureEffect,
+    LocalStreamFailureEffect,
 };
 pub(crate) use aether_gateway_orchestration::policy::{
     append_local_failover_policy_to_value, local_failover_policy_from_report_context,

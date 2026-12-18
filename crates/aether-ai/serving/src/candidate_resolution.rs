@@ -165,46 +165,9 @@ where
         })
 }
 
-pub fn extract_ai_pool_sticky_session_token(body_json: &serde_json::Value) -> Option<String> {
-    fn non_empty_str(value: Option<&serde_json::Value>) -> Option<&str> {
-        value
-            .and_then(serde_json::Value::as_str)
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-    }
-
-    let object = body_json.as_object()?;
-
-    non_empty_str(object.get("prompt_cache_key"))
-        .or_else(|| non_empty_str(object.get("conversation_id")))
-        .or_else(|| non_empty_str(object.get("conversationId")))
-        .or_else(|| non_empty_str(object.get("session_id")))
-        .or_else(|| non_empty_str(object.get("sessionId")))
-        .or_else(|| {
-            object
-                .get("metadata")
-                .and_then(serde_json::Value::as_object)
-                .and_then(|metadata| {
-                    non_empty_str(metadata.get("session_id"))
-                        .or_else(|| non_empty_str(metadata.get("conversation_id")))
-                })
-        })
-        .or_else(|| {
-            object
-                .get("conversationState")
-                .and_then(serde_json::Value::as_object)
-                .and_then(|state| {
-                    non_empty_str(state.get("conversationId"))
-                        .or_else(|| non_empty_str(state.get("sessionId")))
-                })
-        })
-        .map(ToOwned::to_owned)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
     use std::sync::Mutex;
 
     #[derive(Default)]
@@ -364,34 +327,6 @@ mod tests {
                 "common:unsupported:",
                 "rank:openai:chat",
             ]
-        );
-    }
-
-    #[test]
-    fn sticky_session_token_is_extracted_from_known_request_fields() {
-        assert_eq!(
-            extract_ai_pool_sticky_session_token(&json!({
-                "prompt_cache_key": " cache-a ",
-                "conversation_id": "conversation-b"
-            }))
-            .as_deref(),
-            Some("cache-a")
-        );
-
-        assert_eq!(
-            extract_ai_pool_sticky_session_token(&json!({
-                "metadata": {"conversation_id": " conversation-c "}
-            }))
-            .as_deref(),
-            Some("conversation-c")
-        );
-
-        assert_eq!(
-            extract_ai_pool_sticky_session_token(&json!({
-                "conversationState": {"sessionId": " session-d "}
-            }))
-            .as_deref(),
-            Some("session-d")
         );
     }
 }

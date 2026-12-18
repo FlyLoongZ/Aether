@@ -14,8 +14,7 @@ use aether_data_contracts::repository::usage::{
     ROUTING_GROUP_ID_METADATA_KEY, ROUTING_GROUP_NAME_METADATA_KEY,
 };
 use aether_gateway_orchestration::attempt::{
-    insert_pool_key_lease_report_context_fields, ExecutionAttemptIdentity,
-    ROUTING_POOL_POLICY_OVERRIDE_REPORT_FIELD, SCHEDULER_AFFINITY_EPOCH_REPORT_FIELD,
+    ExecutionAttemptIdentity, SCHEDULER_AFFINITY_EPOCH_REPORT_FIELD,
 };
 use aether_gateway_orchestration::policy::ROUTING_EXECUTION_POLICY_REPORT_FIELD;
 use aether_http::request_headers::{
@@ -23,7 +22,6 @@ use aether_http::request_headers::{
 };
 use aether_privacy::ChatPiiRedactionTurnMarker;
 use aether_routing_core::ResolvedRoutingPolicy;
-use aether_runtime_state::RuntimeLockLease;
 use aether_scheduler_core::{
     client_session_affinity_report_context_value,
     insert_scheduler_affinity_policy_report_context_field, ClientSessionAffinity,
@@ -49,7 +47,6 @@ pub struct LocalExecutionReportContextParts<'a> {
     pub client_api_format: &'a str,
     pub mapped_model: Option<&'a str>,
     pub candidate_group_id: Option<&'a str>,
-    pub pool_key_lease: Option<&'a RuntimeLockLease>,
     pub ranking: Option<&'a SchedulerRankingOutcome>,
     pub upstream_url: Option<&'a str>,
     pub header_rules: Option<&'a Value>,
@@ -174,20 +171,10 @@ pub fn build_local_execution_report_context(parts: LocalExecutionReportContextPa
             value,
         );
     }
-    insert_pool_key_lease_report_context_fields(&mut extra_fields, parts.pool_key_lease);
     insert_scheduler_affinity_policy_report_context_field(&mut extra_fields, parts.routing_policy);
     if let Some(policy) = parts.routing_policy {
         if let Ok(value) = serde_json::to_value(&policy.execution_policy) {
             extra_fields.insert(ROUTING_EXECUTION_POLICY_REPORT_FIELD.to_string(), value);
-        }
-    }
-    if let Some(override_policy) = parts
-        .routing_policy
-        .and_then(|policy| policy.pool_policy_overrides.get(parts.provider_id))
-        .filter(|override_policy| !override_policy.scheduling_presets.is_empty())
-    {
-        if let Ok(value) = serde_json::to_value(override_policy) {
-            extra_fields.insert(ROUTING_POOL_POLICY_OVERRIDE_REPORT_FIELD.to_string(), value);
         }
     }
     if let Some(epoch) = parts.scheduler_affinity_epoch {
@@ -218,7 +205,6 @@ pub fn build_local_execution_report_context(parts: LocalExecutionReportContextPa
         candidate_id: parts.candidate_id,
         candidate_index: parts.attempt_identity.candidate_index,
         retry_index: parts.attempt_identity.retry_index,
-        pool_key_index: parts.attempt_identity.pool_key_index,
         model: parts.model,
         provider_name: parts.provider_name,
         provider_id: parts.provider_id,
@@ -372,7 +358,6 @@ mod tests {
                 client_api_format: "openai:chat",
                 mapped_model: None,
                 candidate_group_id: None,
-                pool_key_lease: None,
                 ranking: None,
                 upstream_url: None,
                 header_rules: None,
@@ -474,7 +459,6 @@ mod tests {
                 client_api_format: "gemini:generate_content",
                 mapped_model: None,
                 candidate_group_id: None,
-                pool_key_lease: None,
                 ranking: None,
                 upstream_url: None,
                 header_rules: None,

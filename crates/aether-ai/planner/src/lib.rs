@@ -14,7 +14,6 @@
 pub mod common;
 pub mod passthrough;
 pub mod plan_builders;
-pub mod pool_scores;
 pub mod report_context;
 pub mod request_gzip;
 pub mod route;

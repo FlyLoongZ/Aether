@@ -123,7 +123,7 @@ pub(super) async fn prepare_realtime_websocket(
     })?
     .is_some()
     {
-        candidate.pool_lease.release().await;
+        candidate.lease.release().await;
         return Err(rejection(
             StatusCode::TOO_MANY_REQUESTS,
             "Realtime request capacity is unavailable",
@@ -140,16 +140,16 @@ pub(super) async fn prepare_realtime_websocket(
     {
         Ok(admission) => admission,
         Err(error) => {
-            candidate.pool_lease.release().await;
+            candidate.lease.release().await;
             return Err(rejection(
                 admission_error_status(&error),
                 "Realtime connection admission failed",
             ));
         }
     };
-    if !candidate.pool_lease.is_healthy() {
+    if !candidate.lease.is_healthy() {
         admission.release().await;
-        candidate.pool_lease.release().await;
+        candidate.lease.release().await;
         return Err(rejection(
             StatusCode::SERVICE_UNAVAILABLE,
             "Realtime provider ownership was lost",
@@ -178,7 +178,7 @@ pub(super) async fn prepare_realtime_websocket(
                 "OpenAI Realtime upstream connection failed"
             );
             admission.release().await;
-            candidate.pool_lease.release().await;
+            candidate.lease.release().await;
             return Err(rejection(
                 StatusCode::BAD_GATEWAY,
                 "Realtime upstream WebSocket connection failed",
@@ -188,10 +188,10 @@ pub(super) async fn prepare_realtime_websocket(
     // The scheduler lease can expire while the upstream WebSocket handshake
     // is in flight. Re-check it after the handshake so an invalid provider
     // candidate is rejected before the downstream HTTP 101 is committed.
-    if !candidate.pool_lease.is_healthy() {
+    if !candidate.lease.is_healthy() {
         close_upstream_socket(&mut upstream, None).await;
         admission.release().await;
-        candidate.pool_lease.release().await;
+        candidate.lease.release().await;
         return Err(rejection(
             StatusCode::SERVICE_UNAVAILABLE,
             "Realtime provider ownership was lost",
@@ -225,10 +225,10 @@ pub(super) async fn run_realtime_websocket(
     let terminal = relay_realtime(&mut client_socket, &mut upstream, &context, &candidate).await;
     close_upstream_socket(&mut upstream, None).await;
     admission.release().await;
-    candidate.pool_lease.release().await;
+    candidate.lease.release().await;
     if matches!(
         terminal.termination,
-        "connection_duration_limit" | "connection_admission_lost" | "pool_key_lease_lost"
+        "connection_duration_limit" | "connection_admission_lost" | "lease_lost"
     ) {
         close_client_socket(&mut client_socket, CLOSE_TRY_AGAIN, terminal.termination).await;
     }
@@ -436,8 +436,8 @@ async fn relay_realtime(
                     break "connection_admission_lost";
                 }
                 _ = lease_health.tick() => {
-                    if !candidate.pool_lease.is_healthy() {
-                        break "pool_key_lease_lost";
+                    if !candidate.lease.is_healthy() {
+                        break "lease_lost";
                     }
                 }
             }
@@ -445,10 +445,10 @@ async fn relay_realtime(
         relay_control.cancel();
         termination
     };
-    if termination == "pool_key_lease_lost" {
+    if termination == "lease_lost" {
         send_realtime_error(
             client_socket,
-            "openai_realtime_pool_key_lease_lost",
+            "openai_realtime_lease_lost",
             "Realtime provider ownership was lost",
         )
         .await;
@@ -504,9 +504,7 @@ fn realtime_terminal_from_relay(
         | "client_read_failed"
         | "client_write_failed"
         | "connection_duration_limit" => (RealtimeSessionDisposition::Cancelled, 499),
-        "pool_key_lease_lost" | "connection_admission_lost" => {
-            (RealtimeSessionDisposition::Failed, 503)
-        }
+        "lease_lost" | "connection_admission_lost" => (RealtimeSessionDisposition::Failed, 503),
         "upstream_closed" | "upstream_read_failed" | "upstream_write_failed" => {
             (RealtimeSessionDisposition::Failed, 502)
         }

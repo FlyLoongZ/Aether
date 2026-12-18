@@ -922,7 +922,7 @@ async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
             .expect("scripted execution result should deserialize"))
         };
     let mut provider = sample_provider("provider-pool-test", "Pool Test", 10);
-    provider.config = Some(json!({ "pool_advanced": {} }));
+    provider.config = None;
     let mut restricted_key = sample_bound_key(
         "key-restricted",
         "provider-pool-test",
@@ -940,26 +940,17 @@ async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
         )],
         vec![
             sample_bound_key(
-                "key-cooling",
+                "key-ready",
                 "provider-pool-test",
                 "openai:chat",
-                "sk-cooling",
+                "sk-ready",
             ),
-            sample_bound_key("key-ready", "provider-pool-test", "openai:chat", "sk-ready"),
             restricted_key,
         ],
     ));
     let runtime = aether_runtime_state::RuntimeState::memory(
         aether_runtime_state::MemoryRuntimeStateConfig::default(),
     );
-    runtime
-        .kv_set(
-            "ap:provider-pool-test:cooldown:key-cooling",
-            "rate_limit".to_string(),
-            Some(std::time::Duration::from_secs(60)),
-        )
-        .await
-        .expect("cooldown should seed");
     let gateway = build_router_with_state(
         admin_state()
             .with_execution_runtime_sync_override_for_testkit(scripted_sync_execution)
@@ -972,8 +963,8 @@ async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
     let (gateway_url, gateway_handle) = start_server(gateway).await;
     let client = reqwest::Client::new();
 
-    for mode in ["direct", "global", "pool"] {
-        for selected_key in [None, Some("key-cooling"), Some("key-restricted")] {
+    for mode in ["direct", "global"] {
+        for selected_key in [None, Some("key-ready"), Some("key-restricted")] {
             let mut request = json!({
                 "provider_id": "provider-pool-test",
                 "mode": mode,
@@ -1015,10 +1006,6 @@ async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
             } else {
                 assert!(attempts
                     .iter()
-                    .any(|attempt| attempt["key_id"] == "key-cooling"
-                        && attempt["skip_reason"] == "pool_cooldown"));
-                assert!(attempts
-                    .iter()
                     .any(|attempt| attempt["key_id"] == "key-restricted"
                         && attempt["status"] == "skipped"));
             }
@@ -1028,13 +1015,10 @@ async fn gateway_tests_selected_keys_without_pool_scheduling_filters_impl() {
         *executed_keys.lock().expect("mutex should lock"),
         vec![
             "key-ready",
-            "key-cooling",
+            "key-ready",
             "key-restricted",
             "key-ready",
-            "key-cooling",
-            "key-restricted",
             "key-ready",
-            "key-cooling",
             "key-restricted",
         ]
     );

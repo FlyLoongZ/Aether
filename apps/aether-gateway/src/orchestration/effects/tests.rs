@@ -6,7 +6,6 @@ use aether_contracts::{ExecutionPlan, RequestBody};
 use aether_data_contracts::repository::candidates::{
     RequestCandidateStatus, StoredRequestCandidate,
 };
-use aether_data_contracts::repository::pool_scores::PoolMemberHardState;
 use aether_data_contracts::repository::provider_catalog::{
     ProviderCatalogKeyAdaptiveState, StoredProviderCatalogEndpoint, StoredProviderCatalogKey,
     StoredProviderCatalogProvider,
@@ -20,13 +19,11 @@ use serde_json::{json, Value};
 use super::{
     apply_local_execution_effect, apply_local_stream_failure_effects,
     apply_local_stream_success_effects, execution_plan_bearer_matches_transport,
-    local_candidate_failure_should_apply_key_effects,
-    local_candidate_failure_should_record_pool_error, pool_score_feedback_gate_allows,
-    pool_score_hard_state_for_status, resolve_pool_feedback_context, LocalAdaptiveRateLimitEffect,
+    local_candidate_failure_should_apply_key_effects, LocalAdaptiveRateLimitEffect,
     LocalAdaptiveSuccessEffect, LocalAttemptFailureEffect, LocalExecutionEffect,
     LocalExecutionEffectContext, LocalHealthFailureEffect, LocalHealthSuccessEffect,
-    LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect, LocalPoolErrorEffect,
-    LocalStreamFailureEffect, ProviderKeyEffectLockPool,
+    LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect, LocalStreamFailureEffect,
+    ProviderKeyEffectLockPool,
 };
 use crate::orchestration::{apply_local_report_effect, LocalFailoverClassification};
 use crate::AppState;
@@ -96,31 +93,6 @@ fn sample_stream_report() -> GatewayStreamReportRequest {
         terminal_summary: None,
         telemetry: None,
     }
-}
-
-#[test]
-fn pool_score_feedback_gate_suppresses_repeated_success_writes() {
-    super::POOL_SCORE_FEEDBACK_GATE.clear();
-    let plan = sample_plan();
-
-    assert!(pool_score_feedback_gate_allows(
-        &plan,
-        Some(true),
-        Some(PoolMemberHardState::Available),
-        Some(50),
-    ));
-    assert!(!pool_score_feedback_gate_allows(
-        &plan,
-        Some(true),
-        Some(PoolMemberHardState::Available),
-        Some(50),
-    ));
-    assert!(pool_score_feedback_gate_allows(
-        &plan,
-        Some(false),
-        Some(PoolMemberHardState::Cooldown),
-        Some(-500),
-    ));
 }
 
 #[test]
@@ -257,18 +229,8 @@ fn sample_codex_provider() -> StoredProviderCatalogProvider {
         None,
         Some(20.0),
         None,
-        Some(json!({"pool_advanced": {}})),
+        None,
     )
-}
-
-fn sample_codex_provider_with_auto_remove() -> StoredProviderCatalogProvider {
-    let mut provider = sample_codex_provider();
-    provider.config = Some(json!({
-        "pool_advanced": {
-            "auto_remove_banned_keys": true
-        }
-    }));
-    provider
 }
 
 fn sample_codex_endpoint() -> StoredProviderCatalogEndpoint {
@@ -351,10 +313,6 @@ fn codex_state() -> AppState {
     codex_state_with_provider(sample_codex_provider())
 }
 
-fn codex_state_with_auto_remove() -> AppState {
-    codex_state_with_provider(sample_codex_provider_with_auto_remove())
-}
-
 fn codex_state_with_provider(provider: StoredProviderCatalogProvider) -> AppState {
     codex_state_with_provider_and_key(provider, sample_codex_key())
 }
@@ -384,20 +342,6 @@ fn sample_health_provider() -> StoredProviderCatalogProvider {
         "custom".to_string(),
     )
     .expect("provider should build")
-}
-
-fn sample_pool_health_provider() -> StoredProviderCatalogProvider {
-    sample_health_provider().with_transport_fields(
-        true,
-        false,
-        false,
-        None,
-        None,
-        None,
-        None,
-        None,
-        Some(json!({"pool_advanced": {}})),
-    )
 }
 
 fn sample_health_endpoint() -> StoredProviderCatalogEndpoint {
@@ -459,75 +403,6 @@ fn health_state() -> AppState {
             GatewayDataState::with_provider_catalog_repository_for_tests(repository)
                 .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
         )
-}
-
-fn pool_health_state() -> AppState {
-    let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![sample_pool_health_provider()],
-        vec![sample_health_endpoint()],
-        vec![sample_health_key()],
-    ));
-    AppState::new()
-        .expect("gateway state should build")
-        .with_data_state_for_tests(
-            GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-        )
-}
-
-#[tokio::test]
-async fn pool_feedback_uses_routing_profile_scheduling_override() {
-    let mut provider = sample_pool_health_provider();
-    provider.config = Some(json!({
-        "pool_advanced": {
-            "scheduling_presets": [{
-                "preset": "lru",
-                "enabled": true
-            }]
-        }
-    }));
-    let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-        vec![provider],
-        vec![sample_health_endpoint()],
-        vec![sample_health_key()],
-    ));
-    let state = AppState::new()
-        .expect("gateway state should build")
-        .with_data_state_for_tests(
-            GatewayDataState::with_provider_catalog_repository_for_tests(repository)
-                .with_encryption_key_for_tests(DEV_ENCRYPTION_KEY),
-        );
-    let plan = sample_plan();
-    let report_context = json!({
-        "routing_pool_policy_override": {
-            "scheduling_presets": [{
-                "preset": "cache_affinity",
-                "enabled": true
-            }]
-        }
-    });
-
-    let feedback = resolve_pool_feedback_context(
-        &state,
-        LocalExecutionEffectContext {
-            plan: &plan,
-            report_context: Some(&report_context),
-        },
-    )
-    .await
-    .expect("pool feedback context should resolve");
-
-    assert!(
-        crate::handlers::shared::provider_pool::admin_provider_pool_cache_affinity_enabled(
-            &feedback.pool_config
-        )
-    );
-    assert!(!feedback.pool_config.lru_enabled);
-    assert_eq!(feedback.pool_config.scheduling_presets.len(), 1);
-    assert_eq!(
-        feedback.pool_config.scheduling_presets[0].preset,
-        "cache_affinity"
-    );
 }
 
 fn health_state_with_key(key: StoredProviderCatalogKey) -> AppState {
@@ -777,8 +652,8 @@ async fn attempt_failure_keeps_scheduler_affinity_for_non_pool_sibling_key() {
 }
 
 #[tokio::test]
-async fn attempt_failure_invalidates_scheduler_affinity_for_same_pool_candidate() {
-    let state = pool_health_state();
+async fn attempt_failure_invalidates_scheduler_affinity_for_same_candidate() {
+    let state = health_state();
     let plan = sample_plan();
     let report_context = json!({
         "api_key_id": "api-key-1",
@@ -1288,22 +1163,6 @@ async fn fallback_success_rewarms_scheduler_affinity_after_failed_candidate_inva
 }
 
 #[test]
-fn configured_stop_pattern_does_not_penalize_pool_feedback() {
-    assert!(!local_candidate_failure_should_record_pool_error(
-        LocalFailoverClassification::StopErrorPattern,
-        400,
-    ));
-    assert!(!local_candidate_failure_should_record_pool_error(
-        LocalFailoverClassification::RetryUpstreamFailure,
-        400,
-    ));
-    assert!(local_candidate_failure_should_record_pool_error(
-        LocalFailoverClassification::RetryUpstreamFailure,
-        429,
-    ));
-}
-
-#[test]
 fn anthropic_non_credential_failures_do_not_apply_key_wide_effects() {
     assert!(!local_candidate_failure_should_apply_key_effects(
         "claude:messages",
@@ -1366,7 +1225,7 @@ async fn anthropic_non_credential_failures_preserve_key_wide_state() {
         let expected_adaptive_state = ProviderCatalogKeyAdaptiveState::from(&key);
         let expected_health = key.health_by_format.clone();
         let repository = Arc::new(InMemoryProviderCatalogReadRepository::seed(
-            vec![sample_pool_health_provider()],
+            vec![sample_health_provider()],
             vec![sample_health_endpoint()],
             vec![key],
         ));
@@ -1433,17 +1292,6 @@ async fn anthropic_non_credential_failures_preserve_key_wide_state() {
             }),
         )
         .await;
-        apply_local_execution_effect(
-            &state,
-            context,
-            LocalExecutionEffect::PoolError(LocalPoolErrorEffect {
-                status_code,
-                classification,
-                headers: &headers,
-                error_body: Some(r#"{"error":{"message":"temporarily unavailable"}}"#),
-            }),
-        )
-        .await;
 
         let stored_key = state
             .read_provider_catalog_keys_by_ids(std::slice::from_ref(&plan.key_id))
@@ -1475,28 +1323,6 @@ async fn anthropic_non_credential_failures_preserve_key_wide_state() {
     }
 }
 
-#[test]
-fn terminal_pool_account_errors_project_pool_hard_state() {
-    assert_eq!(
-        pool_score_hard_state_for_status(
-            400,
-            Some(r#"{"error":{"message":"deactivated_workspace"}}"#),
-        ),
-        Some(PoolMemberHardState::Banned)
-    );
-    assert_eq!(
-        pool_score_hard_state_for_status(402, Some(r#"{"error":{"message":"payment required"}}"#),),
-        Some(PoolMemberHardState::QuotaExhausted)
-    );
-    assert_eq!(
-        pool_score_hard_state_for_status(
-            429,
-            Some(r#"{"error":{"status":"RESOURCE_EXHAUSTED","message":"quota exhausted"}}"#),
-        ),
-        Some(PoolMemberHardState::QuotaExhausted)
-    );
-}
-
 #[tokio::test]
 async fn pool_account_error_does_not_open_key_circuit() {
     let state = codex_state();
@@ -1511,21 +1337,6 @@ async fn pool_account_error_does_not_open_key_circuit() {
         .update_provider_catalog_key_health_state(&plan.key_id, true, None, Some(&legacy_circuit))
         .await
         .expect("legacy circuit should seed");
-
-    apply_local_execution_effect(
-        &state,
-        LocalExecutionEffectContext {
-            plan: &plan,
-            report_context: None,
-        },
-        LocalExecutionEffect::PoolError(LocalPoolErrorEffect {
-            status_code: 401,
-            classification: LocalFailoverClassification::StopErrorPattern,
-            headers: &BTreeMap::new(),
-            error_body: Some(r#"{"error":{"message":"account has been deactivated"}}"#),
-        }),
-    )
-    .await;
 
     let stored_key = state
         .read_provider_catalog_keys_by_ids(std::slice::from_ref(&plan.key_id))
@@ -2001,101 +1812,8 @@ async fn oauth_invalidation_marks_codex_inactive_pat_owner_403_as_token_invalid(
 }
 
 #[tokio::test]
-async fn oauth_invalidation_auto_remove_keeps_inactive_pat_owner() {
-    let state = codex_state_with_auto_remove();
-    let plan = sample_codex_plan();
-
-    apply_local_execution_effect(
-        &state,
-        LocalExecutionEffectContext {
-            plan: &plan,
-            report_context: None,
-        },
-        LocalExecutionEffect::OauthInvalidation(LocalOAuthInvalidationEffect {
-            status_code: 403,
-            response_text: Some(
-                r#"{"error":{"code":"biscuit_baker_service_auth_credential_error_status","message":"Personal access token owner is inactive."},"status":403}"#,
-            ),
-        }),
-    )
-    .await;
-
-    let stored_key = state
-        .read_provider_catalog_keys_by_ids(std::slice::from_ref(&plan.key_id))
-        .await
-        .expect("provider catalog keys should load")
-        .into_iter()
-        .next()
-        .expect("recoverable token invalidation should retain the key");
-    assert_eq!(
-        stored_key.oauth_invalid_reason.as_deref(),
-        Some("[OAUTH_EXPIRED] Codex Token 已失效")
-    );
-}
-
-#[tokio::test]
-async fn oauth_invalidation_auto_removes_account_block() {
-    let state = codex_state_with_auto_remove();
-    let plan = sample_codex_plan();
-
-    apply_local_execution_effect(
-        &state,
-        LocalExecutionEffectContext {
-            plan: &plan,
-            report_context: None,
-        },
-        LocalExecutionEffect::OauthInvalidation(LocalOAuthInvalidationEffect {
-            status_code: 403,
-            response_text: Some(
-                r#"{"error":{"message":"account has been deactivated"},"status":403}"#,
-            ),
-        }),
-    )
-    .await;
-
-    let stored_keys = state
-        .read_provider_catalog_keys_by_ids(std::slice::from_ref(&plan.key_id))
-        .await
-        .expect("provider catalog keys should load");
-    assert!(stored_keys.is_empty());
-}
-
-#[tokio::test]
-async fn oauth_invalidation_auto_remove_keeps_recoverable_expired_token() {
-    let state = codex_state_with_auto_remove();
-    let plan = sample_codex_plan();
-
-    apply_local_execution_effect(
-        &state,
-        LocalExecutionEffectContext {
-            plan: &plan,
-            report_context: None,
-        },
-        LocalExecutionEffect::OauthInvalidation(LocalOAuthInvalidationEffect {
-            status_code: 401,
-            response_text: Some(
-                r#"{"error":{"message":"session expired","type":"invalid_request_error"}}"#,
-            ),
-        }),
-    )
-    .await;
-
-    let stored_key = state
-        .read_provider_catalog_keys_by_ids(std::slice::from_ref(&plan.key_id))
-        .await
-        .expect("provider catalog keys should load")
-        .into_iter()
-        .next()
-        .expect("recoverable expired token should be retained");
-    assert_eq!(
-        stored_key.oauth_invalid_reason.as_deref(),
-        Some("[OAUTH_EXPIRED] Codex Token 已过期")
-    );
-}
-
-#[tokio::test]
 async fn oauth_invalidation_does_not_mutate_replacement_after_agent_request() {
-    let state = codex_state_with_auto_remove();
+    let state = codex_state();
     let plan = sample_codex_agent_identity_plan();
 
     apply_local_execution_effect(
@@ -2127,7 +1845,7 @@ async fn oauth_invalidation_does_not_mutate_replacement_after_agent_request() {
 #[tokio::test]
 async fn oauth_invalidation_does_not_mutate_agent_replacement_after_bearer_request() {
     let state = codex_state_with_provider_and_key(
-        sample_codex_provider_with_auto_remove(),
+        sample_codex_provider(),
         sample_codex_agent_identity_key(),
     );
     let mut plan = sample_codex_plan();
@@ -2462,21 +2180,6 @@ async fn pool_error_does_not_clear_codex_bearer_replacement_circuit() {
     let state = codex_state_with_provider_and_key(sample_codex_provider(), replacement);
     let plan = sample_codex_plan();
 
-    apply_local_execution_effect(
-        &state,
-        LocalExecutionEffectContext {
-            plan: &plan,
-            report_context: None,
-        },
-        LocalExecutionEffect::PoolError(LocalPoolErrorEffect {
-            status_code: 401,
-            classification: LocalFailoverClassification::StopErrorPattern,
-            headers: &BTreeMap::new(),
-            error_body: Some(r#"{"error":{"message":"account has been deactivated"}}"#),
-        }),
-    )
-    .await;
-
     let stored_key = state
         .read_provider_catalog_keys_by_ids(std::slice::from_ref(&plan.key_id))
         .await
@@ -2665,45 +2368,6 @@ async fn concurrent_health_failures_for_one_key_do_not_lose_updates() {
     );
     assert_eq!(circuit["open"], json!(true));
     assert_eq!(circuit["reason"], json!("consecutive_failures_8"));
-}
-
-#[tokio::test]
-async fn pool_health_failure_does_not_open_key_circuit_after_eight_consecutive_failures() {
-    let state = pool_health_state();
-    let plan = sample_plan();
-
-    for _ in 0..8 {
-        apply_local_execution_effect(
-            &state,
-            LocalExecutionEffectContext {
-                plan: &plan,
-                report_context: None,
-            },
-            LocalExecutionEffect::HealthFailure(LocalHealthFailureEffect {
-                status_code: 503,
-                classification: LocalFailoverClassification::RetryUpstreamFailure,
-            }),
-        )
-        .await;
-    }
-
-    let stored_key = state
-        .read_provider_catalog_keys_by_ids(std::slice::from_ref(&plan.key_id))
-        .await
-        .expect("provider catalog keys should load")
-        .into_iter()
-        .next()
-        .expect("stored key should exist");
-    assert_eq!(stored_key.circuit_breaker_by_format, None);
-    assert_eq!(
-        stored_key
-            .health_by_format
-            .as_ref()
-            .and_then(|value| value.get("openai:chat"))
-            .and_then(|value| value.get("consecutive_failures"))
-            .and_then(Value::as_u64),
-        Some(8)
-    );
 }
 
 #[tokio::test]

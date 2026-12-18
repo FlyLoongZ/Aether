@@ -19,7 +19,6 @@ pub struct AiExecutionReportContextParts<'a> {
     pub candidate_id: &'a str,
     pub candidate_index: u32,
     pub retry_index: u32,
-    pub pool_key_index: Option<u32>,
     pub model: &'a str,
     pub provider_name: &'a str,
     pub provider_id: &'a str,
@@ -215,12 +214,6 @@ pub fn build_ai_execution_report_context(parts: AiExecutionReportContextParts<'_
                 .expect("provider request headers should serialize"),
         );
     }
-    if let Some(pool_key_index) = parts.pool_key_index {
-        object.insert(
-            "pool_key_index".to_string(),
-            Value::Number(pool_key_index.into()),
-        );
-    }
 
     object.extend(parts.extra_fields.into_iter().filter(|(key, _)| {
         !matches!(
@@ -344,7 +337,6 @@ mod tests {
                 candidate_id: "candidate-a",
                 candidate_index: 3,
                 retry_index: 1,
-                pool_key_index: Some(0),
                 model: "gpt-5",
                 provider_name: "RightCode",
                 provider_id: "provider-1",
@@ -382,7 +374,6 @@ mod tests {
         assert_eq!(report["user_id"], "user-1");
         assert_eq!(report["candidate_index"], 3);
         assert_eq!(report["retry_index"], 1);
-        assert_eq!(report["pool_key_index"], 0);
         assert_eq!(report["original_headers"][TRACE_ID_HEADER], "trace-a");
         assert_eq!(report["original_request_body"]["model"], "gpt-5");
         assert_eq!(report["ranking_index"], 1);

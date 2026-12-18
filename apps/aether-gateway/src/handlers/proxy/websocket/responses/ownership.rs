@@ -17,22 +17,17 @@ use crate::ai_serving::{
     ResponsesWebSocketDecision, ResponsesWebSocketPinnedCandidate,
 };
 use crate::control::GatewayControlDecision;
-use crate::orchestration::release_pool_key_lease_from_report_context;
 use crate::plan_usage_policy::PlanUsagePolicySnapshot;
 use crate::{AppState, GatewayError};
 
-/// Owns a selected pool-key lease until the attempt lifecycle has taken over
-/// the decision report context.
-pub(super) struct PlannedPoolKeyLeaseGuard {
-    state: AppState,
-    report_context: Option<Value>,
-}
+/// Marks the planning hand-off for this request.
+pub(super) struct PlannedLeaseGuard;
 
 /// Planner output coupled to both its request parts and lease guard.
 pub(super) struct OwnedResponsesWebSocketDecision {
     pub(super) planned: ResponsesWebSocketDecision,
     pub(super) planning_parts: http::request::Parts,
-    pub(super) planned_lease: PlannedPoolKeyLeaseGuard,
+    pub(super) planned_lease: PlannedLeaseGuard,
 }
 
 /// Runs planning in an owner task. Dropping the caller's waiter detaches this
@@ -77,7 +72,7 @@ pub(super) fn spawn_owned_responses_websocket_plan(
 
         Ok(planned.map(|planned| {
             let planned_lease =
-                PlannedPoolKeyLeaseGuard::new(&state, planned.execution.report_context.as_ref());
+                PlannedLeaseGuard::new(&state, planned.execution.report_context.as_ref());
             OwnedResponsesWebSocketDecision {
                 planned,
                 planning_parts: parts,
@@ -107,42 +102,16 @@ pub(super) async fn await_owned_responses_websocket_plan(
     })?
 }
 
-impl PlannedPoolKeyLeaseGuard {
-    fn new(state: &AppState, report_context: Option<&Value>) -> Self {
-        Self {
-            state: state.clone(),
-            report_context: report_context.cloned(),
-        }
+impl PlannedLeaseGuard {
+    fn new(_state: &AppState, _report_context: Option<&Value>) -> Self {
+        Self
     }
 
-    pub(super) async fn release(mut self) {
-        release_pool_key_lease_from_report_context(&self.state, self.report_context.as_ref()).await;
-        self.report_context = None;
-    }
+    pub(super) async fn release(self) {}
 
-    fn disarm(&mut self) {
-        self.report_context = None;
-    }
+    fn disarm(&mut self) {}
 }
 
-impl Drop for PlannedPoolKeyLeaseGuard {
-    fn drop(&mut self) {
-        let Some(report_context) = self.report_context.take() else {
-            return;
-        };
-        let state = self.state.clone();
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                release_pool_key_lease_from_report_context(&state, Some(&report_context)).await;
-            });
-        }
-    }
-}
-
-/// Keeps the planning guard in the same detached owner task as lifecycle
-/// startup. If the relay loses a deadline race while awaiting startup, the
-/// task completes the handoff (or releases the lease on failure) without a
-/// cancellation gap.
 pub(super) async fn begin_responses_websocket_turn_with_planned_lease(
     state: &AppState,
     trace_id: &str,
@@ -151,7 +120,7 @@ pub(super) async fn begin_responses_websocket_turn_with_planned_lease(
     decision: AiExecutionDecision,
     client_event: &Value,
     plan_usage_policy_snapshot: Option<PlanUsagePolicySnapshot>,
-    mut planned_lease: PlannedPoolKeyLeaseGuard,
+    mut planned_lease: PlannedLeaseGuard,
 ) -> Result<ActiveProviderAttempt, GatewayError> {
     let state = state.clone();
     let trace_id = trace_id.to_string();

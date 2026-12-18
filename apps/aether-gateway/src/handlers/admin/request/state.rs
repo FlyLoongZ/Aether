@@ -52,10 +52,6 @@ use aether_data_contracts::repository::management_tokens::{
 use aether_data_contracts::repository::oauth_providers::{
     StoredOAuthProviderConfig, UpsertOAuthProviderConfigOutcome, UpsertOAuthProviderConfigRecord,
 };
-use aether_data_contracts::repository::pool_scores::{
-    GetPoolMemberScoresByIdsQuery, ListPoolMemberScoresQuery, PoolMemberScoreUpsertMode,
-    StoredPoolMemberScore, UpsertPoolMemberScore,
-};
 use aether_data_contracts::repository::provider_catalog::{
     StoredProviderCatalogEndpoint, StoredProviderCatalogKey, StoredProviderCatalogKeyStats,
     StoredProviderCatalogProvider,
@@ -804,14 +800,6 @@ impl aether_admin_api::AdminHostCore for AppState {
         self.data.has_management_token_writer()
     }
 
-    fn has_pool_score_reader(&self) -> bool {
-        self.data.has_pool_score_reader()
-    }
-
-    fn has_pool_score_writer(&self) -> bool {
-        self.data.has_pool_score_writer()
-    }
-
     fn has_provider_catalog_reader(&self) -> bool {
         self.data.has_provider_catalog_reader()
     }
@@ -959,40 +947,6 @@ impl aether_admin_api::AdminHostCore for AppState {
         query: &'a PublicGlobalModelQuery,
     ) -> impl Future<Output = Result<StoredPublicGlobalModelPage, DataLayerError>> + Send + 'a {
         self.data.list_public_global_models(query)
-    }
-
-    // ---------------------------------------------------------------------
-    // pool-member scores (`state/pool_scores.rs`)
-    // ---------------------------------------------------------------------
-    fn get_pool_member_scores_by_ids<'a>(
-        &'a self,
-        query: &'a GetPoolMemberScoresByIdsQuery,
-    ) -> impl Future<Output = Result<Vec<StoredPoolMemberScore>, DataLayerError>> + Send + 'a {
-        self.data.get_pool_member_scores_by_ids(query)
-    }
-
-    fn list_pool_member_scores<'a>(
-        &'a self,
-        query: &'a ListPoolMemberScoresQuery,
-    ) -> impl Future<Output = Result<Vec<StoredPoolMemberScore>, DataLayerError>> + Send + 'a {
-        self.data.list_pool_member_scores(query)
-    }
-
-    fn upsert_pool_member_score<'a>(
-        &'a self,
-        score: UpsertPoolMemberScore,
-    ) -> impl Future<Output = Result<Option<StoredPoolMemberScore>, DataLayerError>> + Send + 'a
-    {
-        self.data.upsert_pool_member_score(score)
-    }
-
-    fn upsert_pool_member_score_with_mode<'a>(
-        &'a self,
-        score: UpsertPoolMemberScore,
-        mode: PoolMemberScoreUpsertMode,
-    ) -> impl Future<Output = Result<Option<StoredPoolMemberScore>, DataLayerError>> + Send + 'a
-    {
-        self.data.upsert_pool_member_score_with_mode(score, mode)
     }
 
     // ---------------------------------------------------------------------

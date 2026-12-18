@@ -3,8 +3,7 @@ use crate::AppState;
 use aether_crypto::DEVELOPMENT_ENCRYPTION_KEY;
 use aether_data::DataLayerError;
 use aether_data_contracts::repository::candidate_selection::{
-    MinimalCandidateSelectionReadRepository, StoredPoolKeyCandidateRowsByKeyIdsQuery,
-    StoredPoolKeyCandidateRowsQuery, StoredProviderModelMapping,
+    MinimalCandidateSelectionReadRepository, StoredProviderModelMapping,
 };
 use aether_data_contracts::repository::global_models::{
     GlobalModelReadRepository, StoredPublicGlobalModel,
@@ -121,20 +120,6 @@ impl MinimalCandidateSelectionReadRepository for PinnedVersionRepository {
     ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
         Ok(Vec::new())
     }
-
-    async fn list_pool_key_rows_for_group(
-        &self,
-        _query: &StoredPoolKeyCandidateRowsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        Ok(Vec::new())
-    }
-
-    async fn list_pool_key_rows_for_group_key_ids(
-        &self,
-        _query: &StoredPoolKeyCandidateRowsByKeyIdsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        Ok(Vec::new())
-    }
 }
 
 impl EmptyFallbackCountingRepository {
@@ -165,20 +150,6 @@ impl MinimalCandidateSelectionReadRepository for EmptyFallbackCountingRepository
         &self,
         _api_format: &str,
         _requested_model_name: &str,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        Ok(Vec::new())
-    }
-
-    async fn list_pool_key_rows_for_group(
-        &self,
-        _query: &StoredPoolKeyCandidateRowsQuery,
-    ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
-        Ok(Vec::new())
-    }
-
-    async fn list_pool_key_rows_for_group_key_ids(
-        &self,
-        _query: &StoredPoolKeyCandidateRowsByKeyIdsQuery,
     ) -> Result<Vec<StoredMinimalCandidateSelectionRow>, DataLayerError> {
         Ok(Vec::new())
     }
@@ -660,7 +631,6 @@ async fn routing_policy_collects_candidate_pages_before_final_ranking() {
         execution_policy: Default::default(),
         ranking_overlay: Default::default(),
         mutation_plan: Default::default(),
-        pool_policy_overrides: Default::default(),
         matched_rules: Vec::new(),
     };
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
@@ -725,7 +695,6 @@ async fn one_pin_serves_a_scan_that_is_bounded_by_the_row_budget() {
         execution_policy: Default::default(),
         ranking_overlay: Default::default(),
         mutation_plan: Default::default(),
-        pool_policy_overrides: Default::default(),
         matched_rules: Vec::new(),
     };
     let mut cursor = LocalCandidatePreselectionPageCursor::new(
@@ -1566,7 +1535,6 @@ async fn fixed_order_prefers_codex_responses_when_conversion_keeps_priority() {
         execution_policy: Default::default(),
         ranking_overlay: Default::default(),
         mutation_plan: Default::default(),
-        pool_policy_overrides: Default::default(),
         matched_rules: Vec::new(),
     };
     let mut cursor = LocalCandidatePreselectionPageCursor::new(

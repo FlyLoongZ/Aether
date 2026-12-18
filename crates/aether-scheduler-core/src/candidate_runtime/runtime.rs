@@ -5,9 +5,7 @@ use aether_contracts::ContractError;
 use aether_data_contracts::repository::auth::ResolvedAuthApiKeySnapshot;
 use aether_data_contracts::repository::candidates::StoredRequestCandidate;
 use aether_data_contracts::repository::provider_catalog::StoredProviderCatalogKey;
-use aether_provider_pool_policy::{
-    pool as admin_provider_pool_pure, status as admin_provider_status_pure,
-};
+use aether_provider_pool_policy::{quota as provider_pool_quota, status as provider_pool_status};
 use chrono::{DateTime, Utc};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -23,7 +21,6 @@ pub struct CandidateRuntimeSelectionSnapshot {
     pub recent_candidates: Vec<StoredRequestCandidate>,
     pub provider_concurrent_limits: BTreeMap<String, usize>,
     pub provider_key_rpm_states: BTreeMap<String, StoredProviderCatalogKey>,
-    pub pool_provider_ids: BTreeSet<String>,
     pub provider_quota_blocks_requests: BTreeMap<String, bool>,
     pub key_account_quota_exhausted: BTreeMap<String, bool>,
     pub key_oauth_invalid: BTreeMap<String, bool>,
@@ -37,11 +34,6 @@ pub async fn read_candidate_runtime_selection_snapshot(
     now_unix_secs: u64,
 ) -> Result<CandidateRuntimeSelectionSnapshot, ContractError> {
     let provider_concurrent_limits = read_provider_concurrent_limits(state, candidates).await?;
-    let provider_pool_state = read_provider_pool_state_map(state, candidates).await?;
-    let pool_provider_ids = provider_pool_state
-        .iter()
-        .filter_map(|(provider_id, state)| state.pool_enabled.then_some(provider_id.clone()))
-        .collect::<BTreeSet<_>>();
     let provider_key_rpm_states = read_provider_key_rpm_states(state, candidates).await?;
     let recent_candidates = if runtime_snapshot_requires_recent_candidates(
         auth_snapshot,
@@ -53,11 +45,8 @@ pub async fn read_candidate_runtime_selection_snapshot(
     } else {
         Vec::new()
     };
-    let key_account_quota_exhausted = read_key_account_quota_exhaustion_map(
-        candidates,
-        &provider_key_rpm_states,
-        &provider_pool_state,
-    );
+    let key_account_quota_exhausted =
+        read_key_account_quota_exhaustion_map(candidates, &provider_key_rpm_states);
     let key_oauth_invalid =
         read_key_oauth_invalid_map(candidates, &provider_key_rpm_states, now_unix_secs);
     let provider_quota_blocks_requests =
@@ -69,7 +58,6 @@ pub async fn read_candidate_runtime_selection_snapshot(
         recent_candidates,
         provider_concurrent_limits,
         provider_key_rpm_states,
-        pool_provider_ids,
         provider_quota_blocks_requests,
         key_account_quota_exhausted,
         key_oauth_invalid,
@@ -211,22 +199,15 @@ pub fn current_candidate_runtime_skip_reason(
     snapshot: &CandidateRuntimeSelectionSnapshot,
     now_unix_secs: u64,
 ) -> Option<&'static str> {
-    let pool_group = snapshot
-        .pool_provider_ids
-        .contains(candidate.provider_id.as_str());
     let provider_quota_blocks_requests = snapshot
         .provider_quota_blocks_requests
         .get(candidate.provider_id.as_str())
         .copied()
         .unwrap_or(false);
-    let rpm_reset_at = (!pool_group)
-        .then(|| {
-            snapshot
-                .provider_key_rpm_reset_ats
-                .get(candidate.key_id.as_str())
-                .copied()
-                .flatten()
-        })
+    let rpm_reset_at = snapshot
+        .provider_key_rpm_reset_ats
+        .get(candidate.key_id.as_str())
+        .copied()
         .flatten();
 
     candidate_runtime_skip_reason_with_state(CandidateRuntimeSelectabilityInput {
@@ -236,19 +217,17 @@ pub fn current_candidate_runtime_skip_reason(
         provider_key_rpm_states: &snapshot.provider_key_rpm_states,
         now_unix_secs,
         provider_quota_blocks_requests,
-        account_quota_exhausted: !pool_group
-            && snapshot
-                .key_account_quota_exhausted
-                .get(candidate.key_id.as_str())
-                .copied()
-                .unwrap_or(false),
-        oauth_invalid: !pool_group
-            && snapshot
-                .key_oauth_invalid
-                .get(candidate.key_id.as_str())
-                .copied()
-                .unwrap_or(false),
-        enforce_key_circuit_breaker: !pool_group,
+        account_quota_exhausted: snapshot
+            .key_account_quota_exhausted
+            .get(candidate.key_id.as_str())
+            .copied()
+            .unwrap_or(false),
+        oauth_invalid: snapshot
+            .key_oauth_invalid
+            .get(candidate.key_id.as_str())
+            .copied()
+            .unwrap_or(false),
+        enforce_key_circuit_breaker: true,
         rpm_reset_at,
     })
 }
@@ -319,64 +298,9 @@ async fn read_provider_quota_block_map(
     Ok(quota_blocks)
 }
 
-#[derive(Debug, Clone, Copy, Default)]
-struct ProviderPoolState {
-    pool_enabled: bool,
-    skip_exhausted_accounts: bool,
-    reserve_minimum_quota: bool,
-}
-
-async fn read_provider_pool_state_map(
-    state: &(impl SchedulerRuntimeState + ?Sized),
-    candidates: &[SchedulerMinimalCandidateSelectionCandidate],
-) -> Result<BTreeMap<String, ProviderPoolState>, ContractError> {
-    let provider_ids = candidates
-        .iter()
-        .map(|candidate| candidate.provider_id.clone())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-    if provider_ids.is_empty() {
-        return Ok(BTreeMap::new());
-    }
-
-    let providers = state
-        .read_provider_catalog_providers_by_ids(&provider_ids)
-        .await?;
-    Ok(providers
-        .into_iter()
-        .map(|provider| {
-            let pool_advanced = provider
-                .config
-                .as_ref()
-                .and_then(|value| value.get("pool_advanced"));
-            let skip_exhausted_accounts = pool_advanced
-                .and_then(serde_json::Value::as_object)
-                .and_then(|value| value.get("ignore_exhausted_accounts"))
-                .and_then(serde_json::Value::as_bool)
-                .map(|ignore| !ignore)
-                .unwrap_or(true);
-            let reserve_minimum_quota = pool_advanced
-                .and_then(serde_json::Value::as_object)
-                .and_then(|value| value.get("reserve_minimum_quota"))
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false);
-            (
-                provider.id,
-                ProviderPoolState {
-                    pool_enabled: pool_advanced.is_some(),
-                    skip_exhausted_accounts,
-                    reserve_minimum_quota,
-                },
-            )
-        })
-        .collect())
-}
-
 fn read_key_account_quota_exhaustion_map(
     candidates: &[SchedulerMinimalCandidateSelectionCandidate],
     provider_key_rpm_states: &BTreeMap<String, StoredProviderCatalogKey>,
-    provider_pool_state: &BTreeMap<String, ProviderPoolState>,
 ) -> BTreeMap<String, bool> {
     candidates
         .iter()
@@ -385,36 +309,24 @@ fn read_key_account_quota_exhaustion_map(
                 .get(candidate.key_id.as_str())
                 .is_some_and(|key| {
                     let account_exhausted =
-                        admin_provider_pool_pure::admin_pool_key_model_quota_exhausted(
+                        provider_pool_quota::provider_pool_key_model_quota_exhausted(
                             key,
                             candidate.provider_type.as_str(),
                             candidate.selected_provider_model_name.as_str(),
                         )
                         .unwrap_or_else(|| {
-                            admin_provider_pool_pure::admin_pool_key_account_quota_exhausted(
+                            provider_pool_quota::provider_pool_key_account_quota_exhausted(
                                 key,
                                 candidate.provider_type.as_str(),
                             )
                         });
                     let hard_blocked =
-                        admin_provider_pool_pure::admin_pool_key_model_quota_hard_blocked(
+                        provider_pool_quota::provider_pool_key_model_quota_hard_blocked(
                             key,
                             candidate.provider_type.as_str(),
                             candidate.selected_provider_model_name.as_str(),
                         );
-                    let pool_state = provider_pool_state
-                        .get(candidate.provider_id.as_str())
-                        .copied()
-                        .unwrap_or_default();
-                    let reserve_reached = pool_state.reserve_minimum_quota
-                        && admin_provider_pool_pure::admin_pool_key_minimum_quota_reached(
-                            key,
-                            candidate.provider_type.as_str(),
-                            Some(candidate.selected_provider_model_name.as_str()),
-                        );
-                    hard_blocked
-                        || reserve_reached
-                        || (pool_state.skip_exhausted_accounts && account_exhausted)
+                    hard_blocked || account_exhausted
                 });
             (candidate.key_id.clone(), exhausted)
         })
@@ -473,7 +385,7 @@ fn oauth_invalid_reason_blocks_scheduling(
 ) -> bool {
     let trimmed_reason = invalid_reason.trim();
 
-    let account_state = admin_provider_status_pure::resolve_pool_account_state(
+    let account_state = provider_pool_status::resolve_pool_account_state(
         Some(provider_type),
         key.upstream_metadata.as_ref(),
         Some(trimmed_reason),
@@ -543,65 +455,4 @@ fn read_provider_key_rpm_reset_at_map(
             )
         })
         .collect::<BTreeMap<_, _>>()
-}
-
-#[cfg(test)]
-mod reserve_minimum_quota_tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn reserve_minimum_quota_is_independent_of_skip_exhausted_accounts() {
-        let candidate = SchedulerMinimalCandidateSelectionCandidate {
-            provider_id: "provider-codex".to_string(),
-            provider_name: "codex".to_string(),
-            provider_type: "codex".to_string(),
-            provider_priority: 0,
-            endpoint_id: "endpoint-codex".to_string(),
-            endpoint_api_format: "openai:responses".to_string(),
-            key_id: "key-codex".to_string(),
-            key_name: "codex".to_string(),
-            key_auth_type: "oauth".to_string(),
-            key_internal_priority: 0,
-            key_global_priority_for_format: None,
-            key_capabilities: None,
-            model_id: "model-codex".to_string(),
-            global_model_id: "global-model-codex".to_string(),
-            global_model_name: "gpt-5".to_string(),
-            selected_provider_model_name: "gpt-5".to_string(),
-            supports_streaming: true,
-            mapping_matched_model: None,
-        };
-        let mut key = StoredProviderCatalogKey::new(
-            candidate.key_id.clone(),
-            candidate.provider_id.clone(),
-            "codex".to_string(),
-            "oauth".to_string(),
-            None,
-            true,
-        )
-        .expect("key should build");
-        for reserve_enabled in [false, true] {
-            for used_percent in [99.0, 98.0] {
-                key.upstream_metadata =
-                    Some(json!({"codex": {"primary_used_percent": used_percent}}));
-                let exhausted = read_key_account_quota_exhaustion_map(
-                    std::slice::from_ref(&candidate),
-                    &BTreeMap::from([(key.id.clone(), key.clone())]),
-                    &BTreeMap::from([(
-                        candidate.provider_id.clone(),
-                        ProviderPoolState {
-                            pool_enabled: true,
-                            reserve_minimum_quota: reserve_enabled,
-                            skip_exhausted_accounts: false,
-                        },
-                    )]),
-                );
-                assert_eq!(
-                    exhausted.get(&key.id),
-                    Some(&(reserve_enabled && used_percent >= 99.0))
-                );
-            }
-        }
-    }
 }

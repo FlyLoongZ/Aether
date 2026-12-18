@@ -17,7 +17,6 @@ pub(crate) use self::finalize::internal::{
 };
 pub(crate) use self::planner::openai_responses_reasoning_replay_policy;
 #[cfg(test)]
-pub(crate) use self::planner::provider_key_pool_score_id;
 #[cfg(test)]
 pub(crate) use self::planner::{
     build_gemini_stream_plan_from_decision, build_gemini_sync_plan_from_decision,
@@ -35,19 +34,17 @@ pub(crate) use self::planner::{
     build_local_same_format_stream_attempt_source, build_local_same_format_sync_attempt_source,
     build_openai_responses_stream_plan_from_decision, build_standard_family_stream_attempt_source,
     build_standard_family_sync_attempt_source, build_standard_stream_plan_from_decision,
-    build_standard_sync_plan_from_decision, candidate_auth_channel_skip_reason,
-    codex_model_capabilities_for_transport, extract_pool_sticky_session_token,
+    build_standard_sync_plan_from_decision, codex_model_capabilities_for_transport,
     maybe_build_pinned_stream_local_same_format_provider_decision_payload,
     maybe_build_responses_websocket_decision, maybe_build_stream_decision_payload,
     maybe_build_stream_plan_payload, maybe_build_sync_plan_payload,
-    planner_is_matching_stream_request, provider_key_pool_score_scope,
-    read_candidate_transport_snapshot, record_local_runtime_candidate_skip_reason,
+    planner_is_matching_stream_request, record_local_runtime_candidate_skip_reason,
     resolve_provider_chat_pii_redaction, set_local_openai_chat_execution_exhausted_diagnostic,
     set_local_openai_image_execution_exhausted_diagnostic, CandidateFailureDiagnostic,
     EligibleLocalExecutionCandidate, GatewayAuthApiKeySnapshot, GatewayProviderTransportSnapshot,
-    LocalExecutionAttemptSource, LocalExecutionCandidateKind, LocalResolvedOAuthRequestAuth,
-    PlannerAppState, ResponsesWebSocketBodyNormalization, ResponsesWebSocketDecision,
-    ResponsesWebSocketPinnedCandidate, SkippedLocalExecutionCandidate,
+    LocalExecutionAttemptSource, LocalResolvedOAuthRequestAuth, PlannerAppState,
+    ResponsesWebSocketBodyNormalization, ResponsesWebSocketDecision,
+    ResponsesWebSocketPinnedCandidate,
 };
 
 #[cfg(test)]

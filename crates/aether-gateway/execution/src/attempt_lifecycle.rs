@@ -169,27 +169,13 @@ pub enum AttemptCandidateError {
     TerminalError,
 }
 
-/// 一次 attempt 结束后要投射给供应商和密钥池的效果。
-/// 每个分支都会释放 pool key lease：`ProviderFailure` 由 `PoolError` 释放，
-/// `ProviderSuccess` 由 `PoolSuccessStream` 释放，其余直接释放。少一条分支就会
-/// 让 lease 挂到 TTL 过期，短时间内占死一把 key。
+/// 一次 attempt 结束后要投射给供应商的效果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttemptProviderEffect {
-    /// 既不投射成功也不投射失败，只把 lease 还回去。
-    ReleasePoolKeyLease,
+    /// 既不投射成功也不投射失败。
+    None,
     ProviderFailure,
     ProviderSuccess,
-}
-
-impl AttemptProviderEffect {
-    #[cfg(test)]
-    /// 把「每个分支都必须释放 lease」这条不变量显式化，便于测试锁住
-    /// 「没进任何分支导致 lease 泄漏」这类回归。
-    const fn releases_pool_key_lease(self) -> bool {
-        match self {
-            Self::ReleasePoolKeyLease | Self::ProviderFailure | Self::ProviderSuccess => true,
-        }
-    }
 }
 
 /// 判定一次 attempt 结束后要投射的效果。
@@ -202,11 +188,11 @@ pub const fn classify_attempt_provider_effect(
     failed: bool,
 ) -> AttemptProviderEffect {
     if cancelled {
-        AttemptProviderEffect::ReleasePoolKeyLease
+        AttemptProviderEffect::None
     } else if projects_provider_failure {
         AttemptProviderEffect::ProviderFailure
     } else if failed {
-        AttemptProviderEffect::ReleasePoolKeyLease
+        AttemptProviderEffect::None
     } else {
         AttemptProviderEffect::ProviderSuccess
     }
@@ -469,10 +455,9 @@ pub fn candidate_error_fields(
 #[cfg(test)]
 mod tests {
     use super::{
-        classify_attempt_provider_effect, classify_attempt_settlement, AttemptBilling,
-        AttemptCandidateError, AttemptCandidateStatus, AttemptClientDelivery,
-        AttemptProviderEffect, AttemptProviderOutcome, AttemptSettlement, AttemptSettlementInputs,
-        AttemptTerminalFacts,
+        classify_attempt_settlement, AttemptBilling, AttemptCandidateError, AttemptCandidateStatus,
+        AttemptClientDelivery, AttemptProviderEffect, AttemptProviderOutcome, AttemptSettlement,
+        AttemptSettlementInputs, AttemptTerminalFacts,
     };
 
     fn settle(
@@ -605,7 +590,7 @@ mod tests {
                         billing: AttemptBilling::Void,
                         candidate_status: AttemptCandidateStatus::Cancelled,
                         candidate_error: AttemptCandidateError::Cancelled,
-                        provider_effect: AttemptProviderEffect::ReleasePoolKeyLease,
+                        provider_effect: AttemptProviderEffect::None,
                         submit_execution_report: false,
                     },
                     "delivery={delivery:?} report_failure={report_represents_failure}"
@@ -632,7 +617,7 @@ mod tests {
                 billing: AttemptBilling::Void,
                 candidate_status: AttemptCandidateStatus::Cancelled,
                 candidate_error: AttemptCandidateError::Cancelled,
-                provider_effect: AttemptProviderEffect::ReleasePoolKeyLease,
+                provider_effect: AttemptProviderEffect::None,
                 submit_execution_report: false,
             }
         );
@@ -678,7 +663,7 @@ mod tests {
                 billing: AttemptBilling::Billed,
                 candidate_status: AttemptCandidateStatus::Failed,
                 candidate_error: AttemptCandidateError::TerminalError,
-                provider_effect: AttemptProviderEffect::ReleasePoolKeyLease,
+                provider_effect: AttemptProviderEffect::None,
                 submit_execution_report: true,
             }
         );
@@ -830,49 +815,6 @@ mod tests {
         assert_eq!(settlement.billing, AttemptBilling::Billed);
     }
 
-    #[test]
-    fn a_legitimate_incomplete_still_releases_the_pool_key_lease() {
-        // 共享 usage 判定目前仍把 response.incomplete 记成终态失败，于是会出现
-        // failed=true 而 projects_provider_failure=false 的组合。这种组合必须
-        // 明确落到「只释放 lease」的分支，否则 lease 会挂到 TTL 过期。
-        let effect = classify_attempt_provider_effect(false, false, true);
-
-        assert_eq!(effect, AttemptProviderEffect::ReleasePoolKeyLease);
-        assert!(effect.releases_pool_key_lease());
-    }
-
-    #[test]
-    fn every_provider_effect_releases_the_pool_key_lease() {
-        for (cancelled, projects_provider_failure, failed, expected) in [
-            (
-                true,
-                false,
-                false,
-                AttemptProviderEffect::ReleasePoolKeyLease,
-            ),
-            (true, true, true, AttemptProviderEffect::ReleasePoolKeyLease),
-            (false, true, true, AttemptProviderEffect::ProviderFailure),
-            (
-                false,
-                false,
-                true,
-                AttemptProviderEffect::ReleasePoolKeyLease,
-            ),
-            (false, false, false, AttemptProviderEffect::ProviderSuccess),
-        ] {
-            let effect =
-                classify_attempt_provider_effect(cancelled, projects_provider_failure, failed);
-            assert_eq!(
-                effect, expected,
-                "cancelled={cancelled} projects_provider_failure={projects_provider_failure} failed={failed}"
-            );
-            assert!(
-                effect.releases_pool_key_lease(),
-                "every effect branch must release the pool key lease"
-            );
-        }
-    }
-
     /// 每一个结算分支都必须释放 lease：这条不变量跨越整张结算表。
     #[test]
     fn every_settlement_branch_releases_the_pool_key_lease() {
@@ -898,10 +840,6 @@ mod tests {
                                 report_represents_failure,
                                 observed_finish,
                                 has_parser_error,
-                            );
-                            assert!(
-                                settlement.provider_effect.releases_pool_key_lease(),
-                                "provider={provider:?} delivery={delivery:?}"
                             );
                             // 作废账单的分支一律不提交 execution report。
                             assert_eq!(

@@ -11,20 +11,11 @@ use serde_json::Value;
 
 use aether_contracts::ExecutionPlan;
 use aether_dispatch_core::pure::LocalFailoverClassification;
-use aether_usage_runtime::{GatewayStreamReportRequest, GatewaySyncReportRequest};
 
 #[derive(Debug, Clone, Copy)]
 pub struct LocalExecutionEffectContext<'a> {
     pub plan: &'a ExecutionPlan,
     pub report_context: Option<&'a Value>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct LocalPoolErrorEffect<'a> {
-    pub status_code: u16,
-    pub classification: LocalFailoverClassification,
-    pub headers: &'a BTreeMap<String, String>,
-    pub error_body: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -75,14 +66,6 @@ pub enum LocalExecutionEffect<'a> {
     OauthInvalidation(LocalOAuthInvalidationEffect<'a>),
     #[cfg_attr(not(test), allow(dead_code))]
     OauthSuccess(LocalOAuthSuccessEffect<'a>),
-    PoolSuccessSync {
-        payload: &'a GatewaySyncReportRequest,
-    },
-    PoolSuccessStream {
-        payload: &'a GatewayStreamReportRequest,
-    },
-    PoolError(LocalPoolErrorEffect<'a>),
-    PoolStreamTimeout,
 }
 
 #[derive(Debug, Clone, Copy)]

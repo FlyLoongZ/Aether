@@ -27,12 +27,11 @@ use super::candidate_ranking::{
 
 pub(crate) use aether_ai_serving::candidate_eligibility::{
     candidate_auth_channel_skip_reason, candidate_transport_policy_facts,
-    pool_group_common_transport_skip_reason, provider_transport_uses_pool,
     routing_policy_candidate_skip_reason,
 };
 
 pub(crate) use aether_ai_serving::candidate_vocabulary::{
-    EligibleLocalExecutionCandidate, LocalExecutionCandidateKind, SkippedLocalExecutionCandidate,
+    EligibleLocalExecutionCandidate, SkippedLocalExecutionCandidate,
 };
 
 struct GatewayLocalCandidateResolutionPort<'a> {
@@ -99,9 +98,6 @@ impl AiCandidateResolutionPort for GatewayLocalCandidateResolutionPort<'_> {
         {
             return Some(skip_reason);
         }
-        if provider_transport_uses_pool(transport) {
-            return pool_group_common_transport_skip_reason(candidate, transport);
-        }
         if let Some(skip_reason) =
             candidate_auth_channel_skip_reason(transport, self.request_auth_channel)
         {
@@ -156,13 +152,7 @@ impl AiCandidateResolutionPort for GatewayLocalCandidateResolutionPort<'_> {
         transport: Self::Transport,
     ) -> Self::Eligible {
         let provider_api_format = transport.endpoint.api_format.trim().to_ascii_lowercase();
-        let kind = if provider_transport_uses_pool(&transport) {
-            LocalExecutionCandidateKind::PoolGroup
-        } else {
-            LocalExecutionCandidateKind::SingleKey
-        };
         EligibleLocalExecutionCandidate {
-            kind,
             candidate,
             transport,
             provider_api_format,
@@ -328,7 +318,7 @@ pub(crate) async fn read_candidate_transport_snapshot_arc(
 
 #[cfg(test)]
 mod tests {
-    use super::{candidate_auth_channel_skip_reason, pool_group_common_transport_skip_reason};
+    use super::candidate_auth_channel_skip_reason;
     use crate::ai_serving::GatewayProviderTransportSnapshot;
     use aether_provider_transport::snapshot::{
         GatewayProviderTransportEndpoint, GatewayProviderTransportKey,
@@ -451,19 +441,6 @@ mod tests {
         transport.provider.provider_type = "kiro".to_string();
         assert_eq!(
             candidate_auth_channel_skip_reason(&transport, Some("api_key")),
-            None
-        );
-    }
-
-    #[test]
-    fn pool_group_common_gate_ignores_representative_key_model_policy() {
-        let candidate = sample_candidate();
-        let mut transport = sample_transport("bearer");
-        transport.key.allowed_models = Some(vec!["different-model".to_string()]);
-        transport.key.api_formats = Some(vec!["different:format".to_string()]);
-
-        assert_eq!(
-            pool_group_common_transport_skip_reason(&candidate, &transport),
             None
         );
     }

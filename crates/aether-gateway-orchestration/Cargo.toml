@@ -8,7 +8,6 @@ description = "Provider-failure orchestration: local execution effects, report e
 publish = false
 
 [dependencies]
-aether-domain-provider.workspace = true
 aether-domain-values.workspace = true
 # `api_format_defaults_to_client_error_failover`, the one format fact the
 # failover policy needs.
@@ -32,9 +31,6 @@ aether-gateway-execution.workspace = true
 # projection the quota reports rewrite.
 aether-gateway-handler-support.workspace = true
 # The pool configuration vocabulary and the key-pool writes the success/error
-# effects record. `aether-provider-pool` owns the two config types;
-# `aether-domain-provider` owns the functions that read and write them.
-aether-provider-pool.workspace = true
 aether-provider-transport.workspace = true
 aether-routing-core.workspace = true
 aether-runtime-state.workspace = true

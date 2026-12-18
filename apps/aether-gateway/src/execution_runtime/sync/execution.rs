@@ -58,7 +58,6 @@ use crate::orchestration::{
     LocalAdaptiveRateLimitEffect, LocalAdaptiveSuccessEffect, LocalAttemptFailureEffect,
     LocalExecutionEffect, LocalExecutionEffectContext, LocalHealthFailureEffect,
     LocalHealthSuccessEffect, LocalOAuthInvalidationEffect, LocalOAuthSuccessEffect,
-    LocalPoolErrorEffect,
 };
 use crate::provider_pool_demand::{
     acquire_provider_pool_execution_guard, ProviderPoolInFlightAdmission,
@@ -1721,7 +1720,7 @@ async fn apply_sync_success_effects(
     state: &AppState,
     plan: &ExecutionPlan,
     report_context: Option<&serde_json::Value>,
-    payload: &GatewaySyncReportRequest,
+    _payload: &GatewaySyncReportRequest,
 ) {
     apply_local_execution_effect(
         state,
@@ -1739,15 +1738,6 @@ async fn apply_sync_success_effects(
             report_context,
         },
         LocalExecutionEffect::AdaptiveSuccess(LocalAdaptiveSuccessEffect),
-    )
-    .await;
-    apply_local_execution_effect(
-        state,
-        LocalExecutionEffectContext {
-            plan,
-            report_context,
-        },
-        LocalExecutionEffect::PoolSuccessSync { payload },
     )
     .await;
 }
@@ -2251,20 +2241,6 @@ async fn execute_execution_runtime_sync_impl(
             LocalExecutionEffect::OauthInvalidation(LocalOAuthInvalidationEffect {
                 status_code: result.status_code,
                 response_text: local_failover_response_text.as_deref(),
-            }),
-        )
-        .await;
-        apply_local_execution_effect(
-            state,
-            LocalExecutionEffectContext {
-                plan: &plan,
-                report_context: report_context.as_ref(),
-            },
-            LocalExecutionEffect::PoolError(LocalPoolErrorEffect {
-                status_code: result.status_code,
-                classification: local_failover_analysis.classification,
-                headers: &headers,
-                error_body: local_failover_response_text.as_deref(),
             }),
         )
         .await;

@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum CandidateKind {
     Provider,
-    PoolGroup,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,8 +25,6 @@ pub struct RankingOverlay {
     /// `api_format -> key_id -> priority`; see `RoutingModelPolicy`.
     #[serde(default)]
     pub key_priority_overrides_by_format: BTreeMap<String, BTreeMap<String, i32>>,
-    #[serde(default)]
-    pub pool_priority_overrides: BTreeMap<String, i32>,
 }
 
 impl RankingOverlay {
@@ -83,13 +80,6 @@ impl RankingOverlay {
             .entry(api_format.trim().to_ascii_lowercase())
             .or_default()
             .insert(key_id, priority);
-    }
-
-    pub fn pool_priority(&self, provider_id: &str, fallback: i32) -> i32 {
-        self.pool_priority_overrides
-            .get(provider_id)
-            .copied()
-            .unwrap_or(fallback)
     }
 
     pub fn provider_allowed(&self, provider_id: &str) -> bool {
@@ -152,9 +142,6 @@ pub fn rank_vector_for_candidate(
                     None => overlay.key_priority(key_id, facts.key_priority),
                 })
                 .unwrap_or(facts.key_priority),
-            CandidateKind::PoolGroup => {
-                overlay.pool_priority(&facts.provider_id, facts.key_priority)
-            }
         },
     }
 }
@@ -280,27 +267,5 @@ mod tests {
         let vector = rank_vector_for_candidate(&RankingOverlay::default(), &facts);
         assert_eq!(vector.provider_priority_after, 10);
         assert_eq!(vector.key_priority_after, 20);
-    }
-
-    #[test]
-    fn rank_vector_uses_pool_priority_for_pool_groups() {
-        let overlay = RankingOverlay {
-            pool_priority_overrides: BTreeMap::from([("provider-a".to_string(), 4)]),
-            ..RankingOverlay::default()
-        };
-        let facts = RoutingCandidateFacts {
-            candidate_kind: CandidateKind::PoolGroup,
-            provider_id: "provider-a".to_string(),
-            endpoint_id: "endpoint-a".to_string(),
-            model_id: "model-a".to_string(),
-            key_id: None,
-            api_format: None,
-            provider_priority: 10,
-            key_priority: 20,
-        };
-
-        let vector = rank_vector_for_candidate(&overlay, &facts);
-
-        assert_eq!(vector.key_priority_after, 4);
     }
 }

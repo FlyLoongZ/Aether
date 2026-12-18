@@ -176,7 +176,6 @@ dependencies = [
  "aether-admin-auth",
  "aether-admin-model",
  "aether-ai-formats",
- "aether-ai-planner",
  "aether-contracts",
  "aether-data-contracts",
  "aether-domain-provider",
@@ -226,7 +225,6 @@ dependencies = [
  "aether-gateway-handler-support",
  "aether-gateway-orchestration",
  "aether-http",
- "aether-pool-core",
  "aether-privacy",
  "aether-provider-transport",
  "aether-routing-core",
@@ -246,8 +244,6 @@ dependencies = [
  "aether-cache",
  "aether-contracts",
  "aether-data-contracts",
- "aether-pool-core",
- "aether-provider-pool",
  "aether-provider-transport",
  "aether-routing-core",
  "aether-runtime-state",
@@ -525,8 +521,8 @@ dependencies = [
  "aether-http",
  "aether-model-fetch",
  "aether-oauth",
- "aether-pool-core",
  "aether-provider-pool",
+ "aether-provider-pool-policy",
  "aether-provider-transport",
  "aether-runtime-state",
  "aether-scheduler-core",
@@ -689,7 +685,6 @@ dependencies = [
  "aether-model-fetch",
  "aether-notification",
  "aether-oauth",
- "aether-pool-core",
  "aether-privacy",
  "aether-provider-pool",
  "aether-provider-transport",
@@ -910,7 +905,6 @@ dependencies = [
  "aether-gateway-frontdoor",
  "aether-gateway-upstream-transport",
  "aether-http",
- "aether-pool-core",
  "aether-provider-pool",
  "aether-provider-transport",
  "aether-runtime",
@@ -938,7 +932,6 @@ name = "aether-gateway-maintenance-core"
 version = "0.1.0"
 dependencies = [
  "aether-admin-api",
- "aether-ai-planner",
  "aether-contracts",
  "aether-data",
  "aether-data-contracts",
@@ -948,7 +941,6 @@ dependencies = [
  "aether-gateway-data",
  "aether-gateway-handler-support",
  "aether-notification",
- "aether-provider-pool",
  "aether-provider-transport",
  "aether-runtime",
  "aether-runtime-state",
@@ -974,12 +966,10 @@ dependencies = [
  "aether-contracts",
  "aether-data-contracts",
  "aether-dispatch-core",
- "aether-domain-provider",
  "aether-domain-values",
  "aether-gateway-data",
  "aether-gateway-execution",
  "aether-gateway-handler-support",
- "aether-provider-pool",
  "aether-provider-transport",
  "aether-routing-core",
  "aether-runtime-state",
@@ -1107,7 +1097,6 @@ dependencies = [
  "aether-gateway-data",
  "aether-gateway-fixtures",
  "aether-oauth",
- "aether-pool-core",
  "aether-provider-transport",
  "aether-public-auth",
  "aether-runtime-state",
@@ -1226,15 +1215,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aether-pool-core"
-version = "0.1.0"
-dependencies = [
- "aether-ai-formats",
- "aether-data-contracts",
- "serde_json",
-]
-
-[[package]]
 name = "aether-privacy"
 version = "0.1.0"
 dependencies = [
@@ -1258,7 +1238,6 @@ version = "0.1.0"
 dependencies = [
  "aether-contracts",
  "aether-data-contracts",
- "aether-pool-core",
  "aether-provider-pool-policy",
  "aether-provider-transport",
  "aether-runtime-state",

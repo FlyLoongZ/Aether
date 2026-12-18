@@ -5,7 +5,7 @@ use std::time::Duration;
 use aether_ai_serving::{run_ai_authenticated_decision_input, AiAuthenticatedDecisionInputPort};
 use aether_routing_core::{
     rank_vector_for_candidate, CandidateKind, ResolvedRoutingPolicy, RoutingCandidateFacts,
-    RoutingCandidateTrace, RoutingDecisionTrace, RoutingPoolExpansionTrace, RoutingRulePhase,
+    RoutingCandidateTrace, RoutingDecisionTrace, RoutingRulePhase,
 };
 use aether_scheduler_core::ClientSessionAffinity;
 use async_trait::async_trait;
@@ -1068,26 +1068,8 @@ fn ensure_report_context_routing_trace(
         .clone()
         .unwrap_or_else(|| build_routing_trace_seed(policy, client_api_format));
 
-    let candidate_group_id = object
-        .get("candidate_group_id")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned);
-    let pool_key_index = object
-        .get("pool_key_index")
-        .and_then(Value::as_u64)
-        .and_then(|value| u32::try_from(value).ok());
-    let is_pool_expansion = candidate_group_id.is_some() && pool_key_index.is_some();
-    let candidate_kind = if is_pool_expansion {
-        CandidateKind::PoolGroup
-    } else {
-        CandidateKind::Provider
-    };
-    let provider_id = candidate_group_id
-        .clone()
-        .or_else(|| decision.provider_id.clone())
-        .unwrap_or_default();
+    let candidate_kind = CandidateKind::Provider;
+    let provider_id = decision.provider_id.clone().unwrap_or_default();
     let endpoint_id = decision.endpoint_id.clone().unwrap_or_default();
     let model_id = object
         .get("model_id")
@@ -1096,7 +1078,7 @@ fn ensure_report_context_routing_trace(
         .or_else(|| decision.mapped_model.clone())
         .or_else(|| decision.model_name.clone())
         .unwrap_or_else(|| input.requested_model.clone());
-    let key_id = decision.key_id.clone().filter(|_| !is_pool_expansion);
+    let key_id = decision.key_id.clone();
     let provider_priority = object
         .get("provider_priority")
         .and_then(Value::as_i64)
@@ -1132,18 +1114,6 @@ fn ensure_report_context_routing_trace(
             .and_then(Value::as_u64)
             .and_then(|value| u32::try_from(value).ok()),
     });
-
-    if is_pool_expansion {
-        if let (Some(pool_group_id), Some(key_id)) = (candidate_group_id, decision.key_id.clone()) {
-            trace.pool_expansion.push(RoutingPoolExpansionTrace {
-                pool_group_id,
-                key_id,
-                pool_ranking_vector: Vec::new(),
-                pool_skip_reason: None,
-                selected_order: pool_key_index,
-            });
-        }
-    }
 
     object.insert("routing_trace".to_string(), serde_json::json!(trace));
 }

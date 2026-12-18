@@ -73,7 +73,7 @@ pub fn config_usize(value: &Value) -> Option<usize> {
 }
 
 // ---------------------------------------------------------------------------
-// Numeric / hashing helpers (from planner `pool_scores.rs` and
+// Numeric / hashing helpers (from the former planner score builder and
 // `standard/openai/chat/plans/stream.rs`)
 // ---------------------------------------------------------------------------
 
