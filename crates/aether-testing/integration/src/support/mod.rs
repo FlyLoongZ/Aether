@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+pub mod fixtures;
+
 pub mod ai_execute_support;
 pub mod ai_execute_sync_support;
 pub mod control_admin_users_support;

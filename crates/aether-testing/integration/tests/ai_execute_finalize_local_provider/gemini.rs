@@ -37,15 +37,7 @@ async fn gateway_executes_gemini_chat_sync_same_format_via_local_finalize_respon
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["gemini"]),
-            serde_json::json!(["gemini:generate_content"]),
-            serde_json::json!(["gemini-2.5-pro"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_40f249ed(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {

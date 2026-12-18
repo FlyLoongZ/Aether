@@ -652,15 +652,7 @@ async fn gateway_executes_openai_chat_stream_via_local_cross_format_gemini_candi
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["openai", "gemini"]),
-            serde_json::json!(["openai:chat"]),
-            serde_json::json!(["gpt-5"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_8076a26f(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
@@ -1348,27 +1340,12 @@ async fn gateway_retries_next_local_openai_chat_stream_candidate_after_retryable
         secret: &str,
         global_priority: i32,
     ) -> StoredProviderCatalogKey {
-        StoredProviderCatalogKey::new(
-            key_id.to_string(),
-            provider_id.to_string(),
-            "prod".to_string(),
-            "api_key".to_string(),
-            None,
-            true,
+        aether_integration_tests::support::fixtures::fixture_835f3a51(
+            key_id,
+            provider_id,
+            secret,
+            global_priority,
         )
-        .expect("key should build")
-        .with_transport_fields(
-            Some(serde_json::json!(["openai:chat"])),
-            seal_catalog_api_key(provider_id, key_id, secret),
-            None,
-            None,
-            Some(serde_json::json!({"openai:chat": global_priority})),
-            None,
-            None,
-            None,
-            None,
-        )
-        .expect("key transport should build")
     }
 
     let seen_execution_runtime =

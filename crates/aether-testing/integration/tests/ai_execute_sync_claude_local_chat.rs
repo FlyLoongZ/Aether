@@ -27,96 +27,21 @@ async fn gateway_executes_claude_chat_sync_via_local_decision_gate_with_local_sy
         proxy_node_id: String,
         transport_profile_id: String,
     }
+
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        minimal_candidate_row(&CandidateRowSpec {
-            id_suffix: "claude-local-1",
-            provider_name: "claude",
-            provider_type: "custom",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "claude-sonnet-4-5",
-            upstream_model: "claude-sonnet-4-5-upstream",
-        })
+        aether_integration_tests::support::fixtures::fixture_aa05bf39()
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
-        StoredProviderCatalogProvider::new(
-            "provider-claude-local-1".to_string(),
-            "claude".to_string(),
-            Some("https://example.com".to_string()),
-            "custom".to_string(),
-        )
-        .expect("provider should build")
-        .with_transport_fields(
-            true,
-            false,
-            false,
-            None,
-            Some(2),
-            Some(serde_json::json!({"url":"http://provider-proxy.internal:8080"})),
-            Some(20.0),
-            None,
-            None,
-        )
+        aether_integration_tests::support::fixtures::fixture_a8d696ff()
     }
 
     fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
-        StoredProviderCatalogEndpoint::new(
-            "endpoint-claude-local-1".to_string(),
-            "provider-claude-local-1".to_string(),
-            "claude:messages".to_string(),
-            Some("claude".to_string()),
-            Some("chat".to_string()),
-            true,
-        )
-        .expect("endpoint should build")
-        .with_transport_fields(
-            "https://api.anthropic.example".to_string(),
-            Some(serde_json::json!([
-                {"action":"set","key":"x-endpoint-tag","value":"claude-chat-local"}
-            ])),
-            Some(serde_json::json!([
-                {"action":"set","path":"metadata.mode","value":"safe"},
-                {"action":"rename","from":"metadata.client","to":"metadata.source"}
-            ])),
-            Some(2),
-            Some("/custom/v1/messages".to_string()),
-            None,
-            None,
-            None,
-        )
-        .expect("endpoint transport should build")
+        aether_integration_tests::support::fixtures::fixture_3f2ea376()
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        StoredProviderCatalogKey::new(
-            "key-claude-local-1".to_string(),
-            "provider-claude-local-1".to_string(),
-            "prod".to_string(),
-            "api_key".to_string(),
-            None,
-            true,
-        )
-        .expect("key should build")
-        .with_transport_fields(
-            Some(serde_json::json!(["claude:messages"])),
-            seal_catalog_api_key(
-                "provider-claude-local-1",
-                "key-claude-local-1",
-                "sk-upstream-claude-chat",
-            ),
-            None,
-            None,
-            Some(serde_json::json!({"claude:messages": 1})),
-            None,
-            None,
-            Some(serde_json::json!({"enabled": true, "node_id":"proxy-node-claude-chat-local"})),
-            Some(serde_json::json!({"transport_profile":"chrome_136"})),
-        )
-        .expect("key transport should build")
+        aether_integration_tests::support::fixtures::fixture_40977126()
     }
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeSyncRequest>));
@@ -572,95 +497,19 @@ async fn gateway_returns_claude_chat_error_for_local_sync_failure() {
 
 async fn gateway_returns_claude_chat_error_for_local_sync_failure_impl() {
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        minimal_candidate_row(&CandidateRowSpec {
-            id_suffix: "claude-local-1",
-            provider_name: "claude",
-            provider_type: "custom",
-            api_format: "claude:messages",
-            api_family: "claude",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "claude-sonnet-4-5",
-            upstream_model: "claude-sonnet-4-5-upstream",
-        })
+        aether_integration_tests::support::fixtures::fixture_aa05bf39()
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
-        StoredProviderCatalogProvider::new(
-            "provider-claude-local-1".to_string(),
-            "claude".to_string(),
-            Some("https://example.com".to_string()),
-            "custom".to_string(),
-        )
-        .expect("provider should build")
-        .with_transport_fields(
-            true,
-            false,
-            false,
-            None,
-            Some(2),
-            Some(serde_json::json!({"url":"http://provider-proxy.internal:8080"})),
-            Some(20.0),
-            None,
-            None,
-        )
+        aether_integration_tests::support::fixtures::fixture_a8d696ff()
     }
 
     fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
-        StoredProviderCatalogEndpoint::new(
-            "endpoint-claude-local-1".to_string(),
-            "provider-claude-local-1".to_string(),
-            "claude:messages".to_string(),
-            Some("claude".to_string()),
-            Some("chat".to_string()),
-            true,
-        )
-        .expect("endpoint should build")
-        .with_transport_fields(
-            "https://api.anthropic.example".to_string(),
-            Some(serde_json::json!([
-                {"action":"set","key":"x-endpoint-tag","value":"claude-chat-local"}
-            ])),
-            Some(serde_json::json!([
-                {"action":"set","path":"metadata.mode","value":"safe"},
-                {"action":"rename","from":"metadata.client","to":"metadata.source"}
-            ])),
-            Some(2),
-            Some("/custom/v1/messages".to_string()),
-            None,
-            None,
-            None,
-        )
-        .expect("endpoint transport should build")
+        aether_integration_tests::support::fixtures::fixture_3f2ea376()
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        StoredProviderCatalogKey::new(
-            "key-claude-local-1".to_string(),
-            "provider-claude-local-1".to_string(),
-            "prod".to_string(),
-            "api_key".to_string(),
-            None,
-            true,
-        )
-        .expect("key should build")
-        .with_transport_fields(
-            Some(serde_json::json!(["claude:messages"])),
-            seal_catalog_api_key(
-                "provider-claude-local-1",
-                "key-claude-local-1",
-                "sk-upstream-claude-chat",
-            ),
-            None,
-            None,
-            Some(serde_json::json!({"claude:messages": 1})),
-            None,
-            None,
-            Some(serde_json::json!({"enabled": true, "node_id":"proxy-node-claude-chat-local"})),
-            Some(serde_json::json!({"transport_profile":"chrome_136"})),
-        )
-        .expect("key transport should build")
+        aether_integration_tests::support::fixtures::fixture_40977126()
     }
 
     let public_hits = Arc::new(Mutex::new(0usize));

@@ -25,108 +25,23 @@ async fn gateway_executes_gemini_chat_sync_via_local_decision_gate_with_local_sy
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["gemini"]),
-            serde_json::json!(["gemini:generate_content"]),
-            serde_json::json!(["gemini-2.5-pro"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_5a6d544e(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        minimal_candidate_row(&CandidateRowSpec {
-            id_suffix: "gemini-local-1",
-            provider_name: "gemini",
-            provider_type: "custom",
-            api_format: "gemini:generate_content",
-            api_family: "gemini",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gemini-2.5-pro",
-            upstream_model: "gemini-2.5-pro-upstream",
-        })
+        aether_integration_tests::support::fixtures::fixture_af0db671()
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
-        StoredProviderCatalogProvider::new(
-            "provider-gemini-local-1".to_string(),
-            "gemini".to_string(),
-            Some("https://example.com".to_string()),
-            "custom".to_string(),
-        )
-        .expect("provider should build")
-        .with_transport_fields(
-            true,
-            false,
-            false,
-            None,
-            Some(2),
-            Some(serde_json::json!({"url":"http://provider-proxy.internal:8080"})),
-            Some(20.0),
-            None,
-            None,
-        )
+        aether_integration_tests::support::fixtures::fixture_fdcd0cb8()
     }
 
     fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
-        StoredProviderCatalogEndpoint::new(
-            "endpoint-gemini-local-1".to_string(),
-            "provider-gemini-local-1".to_string(),
-            "gemini:generate_content".to_string(),
-            Some("gemini".to_string()),
-            Some("chat".to_string()),
-            true,
-        )
-        .expect("endpoint should build")
-        .with_transport_fields(
-            "https://generativelanguage.googleapis.com".to_string(),
-            Some(serde_json::json!([
-                {"action":"set","key":"x-endpoint-tag","value":"gemini-chat-local"}
-            ])),
-            Some(serde_json::json!([
-                {"action":"set","path":"metadata.mode","value":"safe"},
-                {"action":"rename","from":"metadata.client","to":"metadata.source"},
-                {"action":"drop","path":"toolConfig"}
-            ])),
-            Some(2),
-            Some("/custom/v1beta/models/gemini-2.5-pro-upstream:generateContent".to_string()),
-            None,
-            None,
-            None,
-        )
-        .expect("endpoint transport should build")
+        aether_integration_tests::support::fixtures::fixture_1c569aeb()
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        StoredProviderCatalogKey::new(
-            "key-gemini-local-1".to_string(),
-            "provider-gemini-local-1".to_string(),
-            "prod".to_string(),
-            "api_key".to_string(),
-            None,
-            true,
-        )
-        .expect("key should build")
-        .with_transport_fields(
-            Some(serde_json::json!(["gemini:generate_content"])),
-            seal_catalog_api_key(
-                "provider-gemini-local-1",
-                "key-gemini-local-1",
-                "sk-upstream-gemini-chat",
-            ),
-            None,
-            None,
-            Some(serde_json::json!({"gemini:generate_content": 1})),
-            None,
-            None,
-            Some(serde_json::json!({"enabled": true, "node_id":"proxy-node-gemini-chat-local"})),
-            Some(serde_json::json!({"transport_profile":"chrome_136"})),
-        )
-        .expect("key transport should build")
+        aether_integration_tests::support::fixtures::fixture_02187315()
     }
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeSyncRequest>));
@@ -346,108 +261,23 @@ async fn gateway_returns_gemini_chat_error_for_local_sync_failure() {
 
 async fn gateway_returns_gemini_chat_error_for_local_sync_failure_impl() {
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["gemini"]),
-            serde_json::json!(["gemini:generate_content"]),
-            serde_json::json!(["gemini-2.5-pro"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_5a6d544e(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        minimal_candidate_row(&CandidateRowSpec {
-            id_suffix: "gemini-local-1",
-            provider_name: "gemini",
-            provider_type: "custom",
-            api_format: "gemini:generate_content",
-            api_family: "gemini",
-            endpoint_kind: Some("chat"),
-            key_name: "prod",
-            key_auth_type: "api_key",
-            global_model_name: "gemini-2.5-pro",
-            upstream_model: "gemini-2.5-pro-upstream",
-        })
+        aether_integration_tests::support::fixtures::fixture_af0db671()
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
-        StoredProviderCatalogProvider::new(
-            "provider-gemini-local-1".to_string(),
-            "gemini".to_string(),
-            Some("https://example.com".to_string()),
-            "custom".to_string(),
-        )
-        .expect("provider should build")
-        .with_transport_fields(
-            true,
-            false,
-            false,
-            None,
-            Some(2),
-            Some(serde_json::json!({"url":"http://provider-proxy.internal:8080"})),
-            Some(20.0),
-            None,
-            None,
-        )
+        aether_integration_tests::support::fixtures::fixture_fdcd0cb8()
     }
 
     fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
-        StoredProviderCatalogEndpoint::new(
-            "endpoint-gemini-local-1".to_string(),
-            "provider-gemini-local-1".to_string(),
-            "gemini:generate_content".to_string(),
-            Some("gemini".to_string()),
-            Some("chat".to_string()),
-            true,
-        )
-        .expect("endpoint should build")
-        .with_transport_fields(
-            "https://generativelanguage.googleapis.com".to_string(),
-            Some(serde_json::json!([
-                {"action":"set","key":"x-endpoint-tag","value":"gemini-chat-local"}
-            ])),
-            Some(serde_json::json!([
-                {"action":"set","path":"metadata.mode","value":"safe"},
-                {"action":"rename","from":"metadata.client","to":"metadata.source"},
-                {"action":"drop","path":"toolConfig"}
-            ])),
-            Some(2),
-            Some("/custom/v1beta/models/gemini-2.5-pro-upstream:generateContent".to_string()),
-            None,
-            None,
-            None,
-        )
-        .expect("endpoint transport should build")
+        aether_integration_tests::support::fixtures::fixture_1c569aeb()
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        StoredProviderCatalogKey::new(
-            "key-gemini-local-1".to_string(),
-            "provider-gemini-local-1".to_string(),
-            "prod".to_string(),
-            "api_key".to_string(),
-            None,
-            true,
-        )
-        .expect("key should build")
-        .with_transport_fields(
-            Some(serde_json::json!(["gemini:generate_content"])),
-            seal_catalog_api_key(
-                "provider-gemini-local-1",
-                "key-gemini-local-1",
-                "sk-upstream-gemini-chat",
-            ),
-            None,
-            None,
-            Some(serde_json::json!({"gemini:generate_content": 1})),
-            None,
-            None,
-            Some(serde_json::json!({"enabled": true, "node_id":"proxy-node-gemini-chat-local"})),
-            Some(serde_json::json!({"transport_profile":"chrome_136"})),
-        )
-        .expect("key transport should build")
+        aether_integration_tests::support::fixtures::fixture_02187315()
     }
 
     let public_hits = Arc::new(Mutex::new(0usize));

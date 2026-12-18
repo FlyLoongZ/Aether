@@ -32,15 +32,7 @@ async fn gateway_executes_claude_chat_sync_same_format_via_local_finalize_respon
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["claude"]),
-            serde_json::json!(["claude:messages"]),
-            serde_json::json!(["claude-sonnet-4"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_49364e01(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
@@ -330,15 +322,7 @@ async fn gateway_executes_claude_chat_sync_upstream_stream_via_local_finalize_re
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["claude"]),
-            serde_json::json!(["claude:messages"]),
-            serde_json::json!(["claude-sonnet-4"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_49364e01(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
@@ -632,15 +616,7 @@ async fn gateway_executes_claude_cli_sync_upstream_stream_via_local_finalize_res
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["claude"]),
-            serde_json::json!(["claude:messages"]),
-            serde_json::json!(["claude-model"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_95562ae6(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {

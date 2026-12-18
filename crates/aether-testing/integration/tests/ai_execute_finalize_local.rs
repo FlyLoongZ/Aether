@@ -367,15 +367,7 @@ async fn gateway_executes_openai_chat_cross_format_upstream_stream_via_local_fin
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["openai", "gemini"]),
-            serde_json::json!(["openai:chat"]),
-            serde_json::json!(["gpt-5"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_8076a26f(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
@@ -658,15 +650,7 @@ async fn gateway_executes_openai_chat_cross_format_tool_use_upstream_stream_via_
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["openai", "claude"]),
-            serde_json::json!(["openai:chat"]),
-            serde_json::json!(["gpt-5"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_3e285d87(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
@@ -1329,15 +1313,7 @@ async fn gateway_executes_openai_chat_antigravity_cross_format_sync_via_local_fi
 async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_local_finalize_response(
 ) {
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["openai", "claude"]),
-            serde_json::json!(["openai:chat"]),
-            serde_json::json!(["gpt-5"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_3e285d87(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
@@ -1559,15 +1535,7 @@ async fn gateway_executes_openai_chat_cross_format_claude_upstream_sync_via_loca
 async fn gateway_executes_openai_chat_cross_format_gemini_upstream_sync_via_local_finalize_response(
 ) {
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["openai", "gemini"]),
-            serde_json::json!(["openai:chat"]),
-            serde_json::json!(["gpt-5"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_8076a26f(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {

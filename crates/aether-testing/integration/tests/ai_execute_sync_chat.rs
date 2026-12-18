@@ -623,27 +623,12 @@ async fn gateway_retries_next_local_openai_chat_sync_candidate_after_auth_failur
         secret: &str,
         global_priority: i32,
     ) -> StoredProviderCatalogKey {
-        StoredProviderCatalogKey::new(
-            key_id.to_string(),
-            provider_id.to_string(),
-            "prod".to_string(),
-            "api_key".to_string(),
-            None,
-            true,
+        aether_integration_tests::support::fixtures::fixture_835f3a51(
+            key_id,
+            provider_id,
+            secret,
+            global_priority,
         )
-        .expect("key should build")
-        .with_transport_fields(
-            Some(serde_json::json!(["openai:chat"])),
-            seal_catalog_api_key(provider_id, key_id, secret),
-            None,
-            None,
-            Some(serde_json::json!({"openai:chat": global_priority})),
-            None,
-            None,
-            None,
-            None,
-        )
-        .expect("key transport should build")
     }
 
     let seen_execution_runtime =

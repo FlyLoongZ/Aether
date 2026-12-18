@@ -38,109 +38,23 @@ async fn gateway_executes_codex_image_stream_via_local_decision_gate_after_oauth
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["openai", "codex"]),
-            serde_json::json!(["openai:image"]),
-            serde_json::json!(["gpt-image-2"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_5b90dc42(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
-            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
-                id_suffix: "codex-image-stream-local-1",
-                provider_name: "codex",
-                provider_type: "codex",
-                api_format: "openai:image",
-                api_family: "openai",
-                endpoint_kind: Some("image"),
-                key_name: "oauth",
-                key_auth_type: "oauth",
-                global_model_name: "gpt-image-2",
-                upstream_model: "gpt-image-2",
-            },
-        )
+        aether_integration_tests::support::fixtures::fixture_067decf0()
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
-        StoredProviderCatalogProvider::new(
-            "provider-codex-image-stream-local-1".to_string(),
-            "codex".to_string(),
-            Some("https://chatgpt.com".to_string()),
-            "codex".to_string(),
-        )
-        .expect("provider should build")
-        .with_transport_fields(
-            true,
-            false,
-            false,
-            None,
-            Some(2),
-            None,
-            Some(20.0),
-            None,
-            None,
-        )
+        aether_integration_tests::support::fixtures::fixture_a3f46d5c()
     }
 
     fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
-        StoredProviderCatalogEndpoint::new(
-            "endpoint-codex-image-stream-local-1".to_string(),
-            "provider-codex-image-stream-local-1".to_string(),
-            "openai:image".to_string(),
-            Some("openai".to_string()),
-            Some("image".to_string()),
-            true,
-        )
-        .expect("endpoint should build")
-        .with_transport_fields(
-            "https://chatgpt.com/backend-api/codex".to_string(),
-            None,
-            None,
-            Some(2),
-            None,
-            None,
-            None,
-            None,
-        )
-        .expect("endpoint transport should build")
+        aether_integration_tests::support::fixtures::fixture_2e2dd032()
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        let encrypted_auth_config = seal_catalog_auth_config(
-            "provider-codex-image-stream-local-1",
-            "key-codex-image-stream-local-1",
-            r#"{"provider_type":"codex","refresh_token":"rt-codex-image-stream-local-123"}"#,
-        );
-        StoredProviderCatalogKey::new(
-            "key-codex-image-stream-local-1".to_string(),
-            "provider-codex-image-stream-local-1".to_string(),
-            "oauth".to_string(),
-            "oauth".to_string(),
-            None,
-            true,
-        )
-        .expect("key should build")
-        .with_transport_fields(
-            Some(serde_json::json!(["openai:image"])),
-            seal_catalog_api_key(
-                "provider-codex-image-stream-local-1",
-                "key-codex-image-stream-local-1",
-                "__placeholder__",
-            ),
-            Some(encrypted_auth_config),
-            None,
-            Some(serde_json::json!({"openai:image": 1})),
-            None,
-            None,
-            None,
-            None,
-        )
-        .expect("key transport should build")
+        aether_integration_tests::support::fixtures::fixture_d488ffd6()
     }
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
@@ -347,109 +261,23 @@ async fn gateway_bridges_codex_image_sync_json_to_streaming_image_sse() {
     }
 
     fn sample_auth_snapshot(api_key_id: &str, user_id: &str) -> StoredAuthApiKeySnapshot {
-        aether_integration_tests::support::ai_execute_support::sample_auth_snapshot_with(
-            api_key_id,
-            user_id,
-            "alice",
-            "alice@example.com",
-            serde_json::json!(["openai", "codex"]),
-            serde_json::json!(["openai:image"]),
-            serde_json::json!(["gpt-image-2"]),
-        )
+        aether_integration_tests::support::fixtures::fixture_5b90dc42(api_key_id, user_id)
     }
 
     fn sample_candidate_row() -> StoredMinimalCandidateSelectionRow {
-        aether_integration_tests::support::ai_execute_support::minimal_candidate_row(
-            &aether_integration_tests::support::ai_execute_support::CandidateRowSpec {
-                id_suffix: "codex-image-stream-local-1",
-                provider_name: "codex",
-                provider_type: "codex",
-                api_format: "openai:image",
-                api_family: "openai",
-                endpoint_kind: Some("image"),
-                key_name: "oauth",
-                key_auth_type: "oauth",
-                global_model_name: "gpt-image-2",
-                upstream_model: "gpt-image-2",
-            },
-        )
+        aether_integration_tests::support::fixtures::fixture_067decf0()
     }
 
     fn sample_provider_catalog_provider() -> StoredProviderCatalogProvider {
-        StoredProviderCatalogProvider::new(
-            "provider-codex-image-stream-local-1".to_string(),
-            "codex".to_string(),
-            Some("https://chatgpt.com".to_string()),
-            "codex".to_string(),
-        )
-        .expect("provider should build")
-        .with_transport_fields(
-            true,
-            false,
-            false,
-            None,
-            Some(2),
-            None,
-            Some(20.0),
-            None,
-            None,
-        )
+        aether_integration_tests::support::fixtures::fixture_a3f46d5c()
     }
 
     fn sample_provider_catalog_endpoint() -> StoredProviderCatalogEndpoint {
-        StoredProviderCatalogEndpoint::new(
-            "endpoint-codex-image-stream-local-1".to_string(),
-            "provider-codex-image-stream-local-1".to_string(),
-            "openai:image".to_string(),
-            Some("openai".to_string()),
-            Some("image".to_string()),
-            true,
-        )
-        .expect("endpoint should build")
-        .with_transport_fields(
-            "https://chatgpt.com/backend-api/codex".to_string(),
-            None,
-            None,
-            Some(2),
-            None,
-            None,
-            None,
-            None,
-        )
-        .expect("endpoint transport should build")
+        aether_integration_tests::support::fixtures::fixture_2e2dd032()
     }
 
     fn sample_provider_catalog_key() -> StoredProviderCatalogKey {
-        let encrypted_auth_config = seal_catalog_auth_config(
-            "provider-codex-image-stream-local-1",
-            "key-codex-image-stream-local-1",
-            r#"{"provider_type":"codex","refresh_token":"rt-codex-image-stream-local-123"}"#,
-        );
-        StoredProviderCatalogKey::new(
-            "key-codex-image-stream-local-1".to_string(),
-            "provider-codex-image-stream-local-1".to_string(),
-            "oauth".to_string(),
-            "oauth".to_string(),
-            None,
-            true,
-        )
-        .expect("key should build")
-        .with_transport_fields(
-            Some(serde_json::json!(["openai:image"])),
-            seal_catalog_api_key(
-                "provider-codex-image-stream-local-1",
-                "key-codex-image-stream-local-1",
-                "__placeholder__",
-            ),
-            Some(encrypted_auth_config),
-            None,
-            Some(serde_json::json!({"openai:image": 1})),
-            None,
-            None,
-            None,
-            None,
-        )
-        .expect("key transport should build")
+        aether_integration_tests::support::fixtures::fixture_d488ffd6()
     }
 
     let seen_execution_runtime = Arc::new(Mutex::new(None::<SeenExecutionRuntimeStreamRequest>));
